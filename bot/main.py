@@ -8,7 +8,7 @@ from telegram.ext import Application, CallbackQueryHandler, CommandHandler, Cont
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from bot.store import Store
-from bot import akun as AK, upload as UP
+from bot import akun as AK, upload as UP, komentar as KOM
 from engine import suara as V, gaya as G
 from engine.keys import KeyPool
 
@@ -74,7 +74,7 @@ def teks_akun(a):
              f"🗣️ Gaya narator: {esc((a.get('persona') or {}).get('nama', '—'))}",
              f"🎭 Format: {'Sketsa komedi ayam' if a.get('format') == 'sketsa' else 'Narasi'}"
              + (f" · 🐔 {', '.join(esc(p['nama']) for p in a.get('pemeran', [])) or 'belum ada pemeran'}" if a.get('format') == 'sketsa' else ""),
-             f"⏱️ Durasi {a.get('durasi', 60)} dtk · 🎵 Musik {'ON' if a.get('musik', True) else 'OFF'}",
+             f"⏱️ Durasi {a.get('durasi', 45)} dtk · 🎵 Musik {'ON' if a.get('musik', True) else 'OFF'} · 💬 Balas komentar {'ON' if a.get('balas_komentar', True) else 'OFF'}",
              f"⏰ Jadwal: {', '.join(a.get('jadwal') or []) or '—'} · Otomatis {'ON' if a.get('auto') else 'OFF'}",
              "", "Platform (login & aktif):"]
     for k, lab in PL.items():
@@ -90,11 +90,12 @@ def kb_akun(a):
         [B("🎯 Niche", callback_data=f"n:{aid}"), B("🎙️ Suara", callback_data=f"v:{aid}"), B("🗣️ Gaya narator", callback_data=f"p:{aid}")],
         [B("▶️ YouTube", callback_data=f"y:{aid}"), B("📘📸 FB + IG", callback_data=f"m:{aid}"), B("🧵 Threads", callback_data=f"t:{aid}")],
         [B(f"{'🟢' if on.get(k) else '⚪'} {lab}", callback_data=f"pl:{aid}:{k}") for k, lab in PL.items()],
-        [B("⏰ Jadwal", callback_data=f"j:{aid}"), B(f"⏱️ {a.get('durasi', 60)} dtk", callback_data=f"du:{aid}"),
+        [B("⏰ Jadwal", callback_data=f"j:{aid}"), B(f"⏱️ {a.get('durasi', 45)} dtk", callback_data=f"du:{aid}"),
          B(f"🎵 {'ON' if a.get('musik', True) else 'OFF'}", callback_data=f"mu:{aid}")],
         [B(f"🎭 {'Sketsa ayam' if a.get('format') == 'sketsa' else 'Narasi'}", callback_data=f"fmt:{aid}"),
          B(f"🐔 Pemeran ({len(a.get('pemeran', []))})", callback_data=f"pm:{aid}")],
-        [B("📌 Ciri tetap", callback_data=f"ct:{aid}"), B("🎬 Buat video", callback_data=f"bv:{aid}")],
+        [B(f"💬 Balas komentar {'ON' if a.get('balas_komentar', True) else 'OFF'}", callback_data=f"bk:{aid}"), B("📌 Ciri tetap", callback_data=f"ct:{aid}")],
+        [B("🎬 Buat video", callback_data=f"bv:{aid}")],
         [B("🗑️ Hapus akun", callback_data=f"del:{aid}"), B("⬅️ Akun", callback_data="ak")]])
 
 
@@ -261,8 +262,11 @@ async def _tombol(q, d, ud, ctx):
         a = AK.baca(aid); return await edit(q, teks_akun(a), kb_akun(a), parse_mode="Markdown")
     if d.startswith("du:"):
         aid = d[3:]; opts = [30, 45, 60, 75, 90]
-        AK.ubah(aid, lambda x: x.__setitem__("durasi", opts[(opts.index(x.get("durasi", 60)) + 1) % len(opts)] if x.get("durasi", 60) in opts else 60))
+        AK.ubah(aid, lambda x: x.__setitem__("durasi", opts[(opts.index(x.get("durasi", 45)) + 1) % len(opts)] if x.get("durasi", 45) in opts else 45))
         a = AK.baca(aid); return await edit(q, teks_akun(a), kb_akun(a), parse_mode="Markdown")
+    if d.startswith("bk:"):
+        aid = d[3:]; AK.ubah(aid, lambda x: x.__setitem__("balas_komentar", not x.get("balas_komentar", True))); a = AK.baca(aid)
+        return await edit(q, teks_akun(a), kb_akun(a), parse_mode="Markdown")
     if d.startswith("mu:"):
         aid = d[3:]; AK.ubah(aid, lambda x: x.__setitem__("musik", not x.get("musik", True))); a = AK.baca(aid)
         return await edit(q, teks_akun(a), kb_akun(a), parse_mode="Markdown")
@@ -746,6 +750,11 @@ async def jadwal_tick(ctx: ContextTypes.DEFAULT_TYPE):
             txt = f"⏰ Upload terjadwal {jid} ({nm(a) if a else '?'}):\n" + "\n".join(f"✅ {PL[k]}: {v}" for k, v in posted.items())
             if errs: txt += "\n⚠️ " + "\n⚠️ ".join(errs)
             await app.bot.send_message(OWNER, txt, disable_web_page_preview=True)
+    # 3) post comment replies that are due; forward comments that need the owner
+    try:
+        for txt in await asyncio.to_thread(KOM.tick): await app.bot.send_message(OWNER, txt[:4000], disable_web_page_preview=True)
+    except Exception as e:
+        log.warning("komentar: %s", e)
 
 
 # ================================================================ update / init
