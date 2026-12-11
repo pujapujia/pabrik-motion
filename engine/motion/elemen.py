@@ -417,7 +417,125 @@ def gambar(c, g, el, t, box):
     if lab: masuk_teks(c, g, g.T(lab), cx, cy + h / 2 - 30, 58, g.ink, t, el["t0"] + 0.2, fam=g.fbody, maxw=w)
 
 
+
+# ---------------------------------------------------------------- real illustrations, flags and maps (free assets, see engine/aset.py)
+_ilus_cache = {}
+
+
+def _ilus(path, size):
+    key = (path, int(size))
+    if key not in _ilus_cache:
+        sfc = None
+        try:
+            import cairosvg, io
+            png = cairosvg.svg2png(url=path, output_width=int(size), unsafe=False)
+            sfc = cairo.ImageSurface.create_from_png(io.BytesIO(png))
+        except Exception as e:
+            print("ilustrasi gagal:", path, str(e)[:160], file=sys.stderr)
+        _ilus_cache[key] = sfc
+    return _ilus_cache[key]
+
+
+def _tempel(c, sfc, x, y, k=1.0, rot=0.0, alpha=1.0):
+    iw, ih = sfc.get_width(), sfc.get_height()
+    c.save(); c.translate(x, y); c.rotate(rot); c.scale(k, k); c.set_source_surface(sfc, -iw / 2, -ih / 2); c.paint_with_alpha(alpha); c.restore()
+
+
+def benda(c, g, el, t, box):
+    """real flat illustration(s): one big subject, N copies in a grid (counts, with some crossed out), or a size comparison row"""
+    from engine import aset as A
+    cx, cy, w, h = box
+    p = prog_masuk(g, t, el["t0"])
+    if p <= 0: return
+    u = t - el["t0"]
+    items = el.get("items") or [{"emoji": el.get("emoji") or el.get("nama"), "label": None}]
+    lab = el.get("label"); hh = h - (100 if lab else 0)
+    n = max(1, min(int(el.get("jumlah", 1) or 1), 120)); coret = int(el.get("coret", 0) or 0)
+    if len(items) == 1 and n > 1:
+        path = A.cari_emoji(items[0].get("emoji") or items[0].get("nama"))
+        cols = max(1, round(math.sqrt(n * w / hh))); rows = math.ceil(n / cols); cell = min(w / cols, hh / rows)
+        sfc = _ilus(path, cell * 0.86) if path else None
+        x0 = cx - cell * cols / 2 + cell / 2; y0 = cy - (100 if lab else 0) / 2 - cell * rows / 2 + cell / 2
+        lama = min(1.6, 0.06 * n)
+        for i in range(n):
+            ti = el["t0"] + lama * i / n; q = prog_masuk(g, t, ti)
+            if q <= 0: break
+            x = x0 + (i % cols) * cell; y = y0 + (i // cols) * cell; mati = i >= n - coret and t > el["t0"] + lama + 0.4
+            if sfc: _tempel(c, sfc, x, y, 0.5 + 0.5 * g.masuk(q), alpha=0.35 if mati else 1.0)
+            else: draw_ikon(c, g, "bintang", x, y, cell * 0.7, t=t)
+            if mati:
+                c.set_source_rgb(0.9, 0.2, 0.2); c.set_line_width(max(4, cell * 0.08)); d = cell * 0.3
+                c.move_to(x - d, y - d); c.line_to(x + d, y + d); c.move_to(x + d, y - d); c.line_to(x - d, y + d); c.stroke()
+    elif len(items) > 1:
+        k = len(items); sk = [float(it.get("skala", 1) or 1) for it in items]; mx = max(sk)
+        base = cy - (100 if lab else 0) / 2 + hh / 2 - 70
+        # true-to-scale heights: the biggest item fills the height, others shrink by their real ratio (never below 18%)
+        tinggi = [max(hh * 0.18, (hh - 90) * s / mx) for s in sk]
+        lebar_ = [min(tg, w / k * 1.1) for tg in tinggi]; gap = max(10, (w - sum(lebar_)) / (k + 1))
+        x = cx - w / 2 + gap
+        for i, it in enumerate(items):
+            q = prog_masuk(g, t, el["t0"] + 0.25 * i)
+            xm = x + lebar_[i] / 2; x += lebar_[i] + gap
+            if q <= 0: continue
+            path = A.cari_emoji(it.get("emoji") or it.get("nama")) or (A.bendera(it["negara"]) if it.get("negara") else None)
+            sfc = _ilus(path, max(24, tinggi[i])) if path else None
+            if sfc: _tempel(c, sfc, xm, base - sfc.get_height() / 2 * g.masuk(q), g.masuk(q))
+            top = base - (sfc.get_height() if sfc else tinggi[i]) * g.masuk(q)
+            if it.get("label"): teks(c, g, g.T(str(it["label"])), xm, top - 24, 52, g.acc if i == sk.index(mx) else g.ink, fam=g.ftitle, alpha=min(1, q * 2), maxw=max(160, lebar_[i] + gap))
+        c.set_source_rgba(*g.ink, 0.5); c.set_line_width(4); c.move_to(cx - w / 2 + 20, base + 8); c.line_to(cx + w / 2 - 20, base + 8); c.stroke()
+    else:
+        it = items[0]; path = A.cari_emoji(it.get("emoji") or it.get("nama"))
+        if not path: return draw_ikon(c, g, el.get("cadangan", "bintang"), cx, cy, min(w, h) * 0.55, t=t)
+        size = min(w, hh) * float(el.get("skala", 0.82)); sfc = _ilus(path, size)
+        if not sfc: return
+        sc = 0.6 + 0.4 * g.masuk(p); rot = 0.0; bob = 0.0; gerak = el.get("gerak", "napas")
+        if gerak == "goyang": rot = 0.04 * math.sin(u * 2.2)
+        elif gerak == "napas": sc *= 1 + 0.02 * math.sin(u * 2.4)
+        elif gerak == "melayang": bob = 12 * math.sin(u * 1.8)
+        elif gerak == "putar": rot = u * 0.4
+        dx = {"kiri": -1, "kanan": 1}.get(el.get("masuk"), 0) * 300 * (1 - g.masuk(p))
+        _tempel(c, sfc, cx + dx, cy - (50 if lab else 0) + bob, sc, rot, min(1.0, p * 2.5))
+    if lab: masuk_teks(c, g, g.T(lab), cx, cy + h / 2 - 30, 60, g.ink, t, el["t0"] + 0.3, fam=g.fbody, maxw=w)
+
+
+def bendera(c, g, el, t, box):
+    """waving country flag (flag-icons, MIT)"""
+    from engine import aset as A
+    cx, cy, w, h = box
+    p = prog_masuk(g, t, el["t0"])
+    if p <= 0: return
+    negara = el.get("negara") or []; negara = [negara] if isinstance(negara, str) else negara
+    k = max(1, len(negara)); lab = el.get("label")
+    fw = min(w / k * 0.85, (h - (100 if lab else 0)) * 1.2); u = t - el["t0"]
+    for i, ng in enumerate(negara):
+        q = prog_masuk(g, t, el["t0"] + 0.2 * i)
+        path = A.bendera(ng)
+        if q <= 0 or not path: continue
+        sfc = _ilus(path, fw)
+        if not sfc: continue
+        iw, ih = sfc.get_width(), sfc.get_height(); x0 = cx - w / 2 + w / k * (i + 0.5) - iw / 2; y0 = cy - (50 if lab else 0) - ih / 2
+        strips = 24; sw = iw / strips; a = min(1.0, q * 2.5)
+        c.save(); rrect(c, x0 - 6, y0 - 26, iw + 12, ih + 52, 10); c.clip()
+        for s in range(strips):   # waving: each vertical strip shifted on a travelling sine
+            off = math.sin(u * 4.2 - s * 0.45) * 14 * (s / strips)
+            c.save(); c.rectangle(x0 + s * sw, y0 + off - 2, sw + 1, ih + 4); c.clip()
+            c.set_source_surface(sfc, x0, y0 + off); c.paint_with_alpha(a); c.restore()
+        c.restore()
+        if k > 1 or not lab:
+            nm = ng if isinstance(ng, str) else ""
+            n = A.cari_negara(nm)
+            teks(c, g, g.T((n or {}).get("label") or nm), x0 + iw / 2, y0 + ih + 70, 48, g.ink, fam=g.fbody, alpha=a, maxw=w / k)
+    if lab: masuk_teks(c, g, g.T(lab), cx, cy + h / 2 - 30, 60, g.ink, t, el["t0"] + 0.3, fam=g.fbody, maxw=w)
+
+
+def peta(c, g, el, t, box):
+    from . import peta as PT
+    try: PT.gambar(c, g, el, t, box)
+    except Exception as e: print("peta gagal:", str(e)[:200], file=sys.stderr)
+
+
 DRAW = {"judul": judul, "sorot": sorot, "harga": harga, "angka": angka, "hitung": hitung, "tokoh": tokoh, "ikon": ikon, "grafik": grafik,
         "batang": batang, "daftar": daftar, "versus": versus, "kutipan": kutipan, "foto": foto, "progres": progres,
-        "kerumunan": kerumunan, "linimasa": linimasa, "stempel": stempel, "gambar": gambar}
+        "kerumunan": kerumunan, "linimasa": linimasa, "stempel": stempel, "gambar": gambar,
+        "benda": benda, "bendera": bendera, "peta": peta}
 JENIS = list(DRAW)
