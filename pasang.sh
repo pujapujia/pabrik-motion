@@ -38,6 +38,7 @@ fonts() {
 if [ $UPDATE = 1 ]; then
   echo "== git pull"; git_pull
   echo "== dependensi"; .venv/bin/python -m pip install -q --no-cache-dir -r requirements.txt
+  echo "== aset gambar (peta, ilustrasi, bendera)"; .venv/bin/python -m engine.aset || echo "   (aset gagal diunduh; dicoba lagi saat dipakai)"
   echo "== selesai: $(git log -1 --format='%h %s')"
   exit 0
 fi
@@ -56,6 +57,9 @@ echo "== model Whisper (${WHISPER_MODEL:-small}) untuk suara yang diupload"
 mkdir -p models/whisper data/musik
 .venv/bin/python -c "from faster_whisper import WhisperModel; WhisperModel('${WHISPER_MODEL:-small}', device='cpu', compute_type='int8', download_root='models/whisper'); print('   Whisper siap')" \
   || echo "   (gagal unduh sekarang; akan dicoba lagi saat pertama dipakai)"
+
+echo "== aset gambar gratis (peta Natural Earth, ilustrasi Fluent Emoji, bendera)"
+.venv/bin/python -m engine.aset || echo "   (gagal unduh sekarang; akan dicoba lagi saat pertama dipakai)"
 
 echo "== pengaturan bot (.env)"
 if [ ! -f .env ]; then
