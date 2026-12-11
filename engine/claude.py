@@ -78,6 +78,12 @@ ATURAN VISUAL (riset retensi Shorts: visual berganti tiap 2-4 detik dan HARUS me
 - Variasikan JENIS visual sepanjang video, jangan itu-itu saja: benda/hewan close-up, diagram berlabel dengan panah, penampang/bagian dalam, peta/lokasi dengan penanda,
   perbandingan ukuran (A di samping B), proses/alur, sebelum vs sesudah, kumpulan banyak benda untuk angka, linimasa, zoom ke detail.
 - `tokoh` hanya pemanis: paling banyak 1 dari 4 adegan. Jangan biarkan adegan cuma berisi tokoh + judul.
+- ADEGAN PERTAMA (detik 0-2, sudah tampil di frame pertama): wajib visual besar yang bikin penasaran (gambar subjek yang aneh/mengejutkan,
+  angka besar, atau perbandingan yang janggal) + sorot berisi pertanyaan atau angka. Jangan cuma teks judul.
+- PENUTUP LOOP: kalimat terakhir dibuat mengalir balik ke kalimat pertama (kalau video diulang, terdengar nyambung), dan gambar adegan terakhir
+  mirip gambar adegan pertama. Jangan menutup dengan "sekian", "terima kasih sudah menonton", atau ajakan follow.
+- Efek suara: tiap elemen boleh punya "sfx": pop|tik|wus|ding|naik|tap|kejut|tanpa. Default sudah otomatis (gambar=tap, angka=ding, grafik=naik).
+  Pakai "kejut" hanya untuk 1-2 fakta paling mengejutkan, "tanpa" untuk adegan tenang.
 - Judul adegan pendek (maks 5 kata) dan tidak mengulang kalimat narasi; subtitle sudah menampilkan narasinya.
 
 ATURAN GAMBAR (SVG):
@@ -217,9 +223,12 @@ def periksa(plan, niche=None, durasi=60, fixed_n=None, pemeran=None):
         if d <= last and a is not ad[0]: err.append("dari_baris harus naik"); break
         if d >= len(lines): err.append("dari_baris melebihi jumlah lines"); break
         last = d
+    VIS = ("gambar", "grafik", "batang", "foto", "hitung", "angka", "versus", "linimasa")
+    if ad and not pemeran and not any(e.get("jenis") in VIS for e in ad[0].get("elemen", [])):
+        err.append("adegan pertama wajib punya visual besar pemancing penasaran (gambar/angka), bukan cuma judul")
     if ad and not pemeran:
         if len(ad) < max(5, int(len(lines) * 0.6)): err.append(f"adegan terlalu sedikit ({len(ad)} untuk {len(lines)} kalimat); buat satu adegan per kalimat")
-        vis = sum(1 for a in ad if any(e.get("jenis") in ("gambar", "grafik", "batang", "foto", "hitung", "angka", "versus", "linimasa") for e in a.get("elemen", [])))
+        vis = sum(1 for a in ad if any(e.get("jenis") in VIS for e in a.get("elemen", [])))
         if vis < len(ad) * 0.7: err.append(f"hanya {vis} dari {len(ad)} adegan punya visual isi; tambahkan elemen gambar SVG yang sesuai kalimatnya")
     rusak = []
     for i, a in enumerate(ad):
@@ -276,7 +285,11 @@ def buat_rencana(prompt, niche=None, durasi=60, fixed_n=None, tools=("WebSearch"
     plan = rapikan(plan); err = periksa(plan, niche, durasi, fixed_n, pemeran)
     if err:
         if progress: progress("✍️ Naskah diperbaiki: " + "; ".join(err)[:120])
-        fix = prompt + "\n\n# REVISI\nJSON sebelumnya:\n" + json.dumps(plan, ensure_ascii=False)[:12000] + "\n\nMasalah yang WAJIB diperbaiki:\n- " + "\n- ".join(err) + "\nKembalikan JSON lengkap yang sudah diperbaiki."
+        ringkas = json.loads(json.dumps(plan))
+        for a in ringkas.get("adegan", []):
+            for e in a.get("elemen", []):
+                if e.get("jenis") == "gambar": e["svg"] = "(svg %d karakter)" % len(e.get("svg", ""))
+        fix = prompt + "\n\n# REVISI\nJSON sebelumnya (SVG diringkas; tulis ulang SVG lengkap di jawabanmu):\n" + json.dumps(ringkas, ensure_ascii=False)[:20000] + "\n\nMasalah yang WAJIB diperbaiki:\n- " + "\n- ".join(err) + "\nKembalikan JSON lengkap yang sudah diperbaiki."
         plan = rapikan(extract_json(_run(fix, tools=list(tools))))
         err = periksa(plan, niche, durasi, fixed_n, pemeran)
         if fixed_n is not None and len(plan.get("lines", [])) != fixed_n: raise RuntimeError("Claude mengubah jumlah baris suara.")
