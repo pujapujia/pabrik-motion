@@ -1,0 +1,11 @@
+python-telegram-bot[job-queue]>=21.0
+cairocffi>=1.6
+numpy>=1.26
+pillow>=10.0
+requests>=2.31
+google-api-python-client>=2.100
+google-auth-oauthlib>=1.2
+google-auth-httplib2>=0.2
+fal-client>=0.4
+faster-whisper>=1.0
+opencv-contrib-python-headless>=4.9

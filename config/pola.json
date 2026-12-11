@@ -1,0 +1,121 @@
+{
+ "_info": "Kode memilih SATU pola naskah, SATU rumus hook, dan SATU gaya penjelasan per video, menghindari yang baru dipakai akun itu.",
+ "pola": [
+  {
+   "id": "masalah_solusi",
+   "teks": "Masalah yang dirasakan penonton → kenapa terjadi → solusi konkret → ajakan kecil."
+  },
+  {
+   "id": "mitos_fakta",
+   "teks": "Mitos/salah kaprah yang umum → bukti → fakta yang benar → kenapa penting."
+  },
+  {
+   "id": "top_daftar",
+   "teks": "Hitung mundur 3–5 poin; poin terbaik di akhir; tiap poin satu kalimat + satu bukti/contoh."
+  },
+  {
+   "id": "kisah_tokoh",
+   "teks": "Kisah satu tokoh (nyata bila fakta, fiktif bila ilustrasi—sebutkan) dari titik terendah ke titik balik → pelajaran."
+  },
+  {
+   "id": "a_lawan_b",
+   "teks": "Bandingkan A vs B dengan 3 kriteria, beri pemenang per kriteria, kesimpulan mengejutkan."
+  },
+  {
+   "id": "kuis_tebak",
+   "teks": "Buka dengan pertanyaan 'tebak berapa?' → beri pilihan/ruang berpikir → jawaban + penjelasan."
+  },
+  {
+   "id": "sebelum_sesudah",
+   "teks": "Kondisi sebelum → satu perubahan → kondisi sesudah dengan angka/contoh konkret."
+  },
+  {
+   "id": "pov",
+   "teks": "POV: penonton ada di sebuah situasi → apa yang terjadi detik demi detik → fakta di baliknya."
+  },
+  {
+   "id": "asal_usul",
+   "teks": "Benda/kebiasaan sehari-hari → 'pernah kepikiran asalnya?' → sejarah singkat → fakta penutup."
+  },
+  {
+   "id": "hitungan",
+   "teks": "Ambil angka kecil yang dianggap remeh → hitung bersama (kalikan waktu) → hasil mengejutkan → makna."
+  },
+  {
+   "id": "tanya_jawab",
+   "teks": "Satu pertanyaan yang sering dicari orang → jawaban singkat → penjelasan → hal yang jarang orang tahu."
+  },
+  {
+   "id": "cerita_balik",
+   "teks": "Buka dari akhir cerita (hasilnya) → mundur ke awal → bagaimana bisa terjadi."
+  }
+ ],
+ "hook": [
+  {
+   "id": "angka_kontras",
+   "teks": "Dua angka yang kontras dalam satu kalimat (mis. '25 ribu sehari, 9 juta setahun')."
+  },
+  {
+   "id": "berhenti_lakukan",
+   "teks": "'Berhenti melakukan X' / 'Jangan pernah X' — langsung ke kesalahan yang sering terjadi."
+  },
+  {
+   "id": "pertanyaan_tajam",
+   "teks": "Pertanyaan yang membuat penonton menebak dalam hati, bukan 'tahu nggak?'."
+  },
+  {
+   "id": "klaim_kejutan",
+   "teks": "Klaim mengejutkan yang BENAR dan dijelaskan di video."
+  },
+  {
+   "id": "di_tengah_aksi",
+   "teks": "Mulai di tengah kejadian, tanpa pembukaan."
+  },
+  {
+   "id": "kamu_langsung",
+   "teks": "Kalimat yang langsung menyebut situasi penonton memakai 'kamu'."
+  },
+  {
+   "id": "janji_hasil",
+   "teks": "Janji hasil konkret dalam waktu singkat ('dalam 30 detik kamu bakal paham X')."
+  },
+  {
+   "id": "salah_selama_ini",
+   "teks": "'Selama ini kamu salah soal X' + petunjuk kecil."
+  },
+  {
+   "id": "rahasia_kecil",
+   "teks": "Satu detail kecil yang jarang diketahui tentang hal yang sangat dikenal."
+  }
+ ],
+ "penjelasan": [
+  {
+   "id": "analogi_benda",
+   "teks": "Jelaskan konsep inti dengan ANALOGI benda/hewan/kejadian sehari-hari yang konkret dan bisa digambar (contoh: menjumlah ayam, antrean angkot). Analogi harus pas dengan konsepnya."
+  },
+  {
+   "id": "eksperimen_pikiran",
+   "teks": "Ajak penonton membayangkan eksperimen sederhana langkah demi langkah."
+  },
+  {
+   "id": "data_angka",
+   "teks": "Tunjukkan lewat angka, grafik, dan perbandingan yang mudah dicek."
+  },
+  {
+   "id": "cerita_mini",
+   "teks": "Jelaskan lewat cerita mini satu tokoh (fiktif, disebut fiktif) yang mengalami konsepnya."
+  },
+  {
+   "id": "langkah_langkah",
+   "teks": "Pecah jadi 3 langkah/aturan yang bisa langsung dipraktikkan."
+  },
+  {
+   "id": "salah_benar",
+   "teks": "Tunjukkan cara yang salah dulu, lalu cara yang benar, dengan alasan."
+  },
+  {
+   "id": "skala_dunia",
+   "teks": "Bandingkan dengan sesuatu yang besar/kecil untuk memberi rasa skala (mis. 'setinggi 5 lantai')."
+  }
+ ]
+}
