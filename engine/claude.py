@@ -4,6 +4,7 @@ import json, os, random, re, shutil, subprocess
 from .motion.elemen import JENIS
 from .motion.ikon import IKON
 from .motion.tokoh import POSES, MOODS, PROPS
+from . import gaya as G
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 POLA = json.load(open(os.path.join(ROOT, "config", "pola.json")))
@@ -47,6 +48,8 @@ def pilih_variasi(riw, rnd=None):
 
 ELEMEN_DOC = f"""
 Elemen (field "jenis"), semua opsional selain jenis; "cue" = kata di kalimat saat elemen muncul:
+- gambar {{svg: "<svg viewBox='0 0 800 800' ...>...</svg>", label: "maks 4 kata (opsional)", masuk: muncul|kiri|kanan|naik, gerak: napas|goyang|melayang|putar|diam}}
+    → VISUAL UTAMA. Kamu menggambar sendiri isi kalimat itu sebagai SVG 2D flat (lihat ATURAN GAMBAR).
 - judul {{text, ukuran: besar|sedang|kecil, warna: biasa|aksen|redup}}  → zona atas
 - sorot {{text, warna: aksen|aksen2}}  → label/pill zona atas
 - harga {{coret: "Rp150.000", harga: "Rp99.000"}}  → iklan
@@ -67,6 +70,22 @@ Elemen (field "jenis"), semua opsional selain jenis; "cue" = kata di kalimat saa
 - stempel {{text}}  → cap miring di atas visual
 Adegan boleh punya "lokasi" (latar tempat yang digambar): kamar, kafe, kantor, kelas, dapur, kota, taman, alam, pantai, ruang_tamu, buku_catatan, jalan_malam — pilih yang cocok dengan isi kalimat dan variasikan antar adegan; kosongkan untuk latar gaya video.
 Tata letak otomatis: judul/sorot/harga di atas, maks 2 visual di tengah (tokoh + 1 visual = berdampingan), stempel di atas visual.
+
+ATURAN VISUAL (riset retensi Shorts: visual berganti tiap 2-4 detik dan HARUS menunjukkan persis yang diucapkan; visual generik malah bikin orang pergi):
+- Satu adegan per 1 kalimat (maks 2 kalimat pendek). Video 60 detik = 14-22 adegan.
+- Hampir setiap adegan wajib punya 1 visual yang nyambung langsung dengan kalimatnya: biasanya `gambar`, atau grafik/batang/angka/hitung kalau isinya data asli.
+  Contoh: kalimat soal jerapah → gambar jerapah; soal peta/negara → gambar peta/bentuk wilayah dengan label; soal proses → diagram langkah berpanah.
+- Variasikan JENIS visual sepanjang video, jangan itu-itu saja: benda/hewan close-up, diagram berlabel dengan panah, penampang/bagian dalam, peta/lokasi dengan penanda,
+  perbandingan ukuran (A di samping B), proses/alur, sebelum vs sesudah, kumpulan banyak benda untuk angka, linimasa, zoom ke detail.
+- `tokoh` hanya pemanis: paling banyak 1 dari 4 adegan. Jangan biarkan adegan cuma berisi tokoh + judul.
+- Judul adegan pendek (maks 5 kata) dan tidak mengulang kalimat narasi; subtitle sudah menampilkan narasinya.
+
+ATURAN GAMBAR (SVG):
+- viewBox 800x800 (atau 800x600 untuk diagram/peta lebar), latar TRANSPARAN (jangan rect penuh), gaya flat 2D: bentuk tegas, garis tepi gelap 4-8px, tanpa foto, tanpa <image>, tanpa script.
+- Warna: warna alami subjek (jerapah kuning-coklat, laut biru) + aksen dari palet video. Kontras jelas.
+- Bentuk dibuat dari path/ellipse/rect/polygon, 15-60 bentuk, cukup detail agar langsung dikenali (hewan punya kepala, mata, kaki, pola khas; peta punya garis pantai yang mirip aslinya).
+- Teks di dalam SVG hanya label pendek (font-family sans-serif, font-size minimal 64, tebal) dengan panah/garis penunjuk; maks 4 label per gambar; jangan paragraf.
+- Setiap gambar berbeda; jangan menyalin gambar adegan lain.
 """
 
 SKEMA = """
@@ -97,6 +116,11 @@ def _tokoh_desc(kartu):
             "maskot_koin": "maskot koin emas", "tanpa": "TANPA tokoh (pakai ikon/grafik/teks saja; elemen tokoh akan diganti ikon)"}.get(t, t)
 
 
+def _palet(kartu):
+    p = G.get("palet", kartu.get("palet", ""))
+    return f"Palet video: latar {p['bg']}, teks {p['ink']}, aksen {p['acc']}, aksen2 {p['acc2']} (gambar harus kontras dengan latar {p['bg']})."
+
+
 def prompt_konten(akun, niche, var, kartu, mode, teks=None, fixed_lines=None, durasi=60):
     riw = akun.get("riwayat", {})
     topik_lama = [v.get("topik") for v in riw.get("video", [])][-50:]
@@ -105,7 +129,7 @@ def prompt_konten(akun, niche, var, kartu, mode, teks=None, fixed_lines=None, du
     p = ["Kamu penulis naskah + sutradara video motion 2D vertikal 9:16 berbahasa Indonesia.", SKILL,
          f"\n# AKUN\nNiche (TERKUNCI, jangan keluar dari niche ini): {niche['nama']} — kategori {niche['kategori']}.",
          f"Persona narator (TERKUNCI): {akun.get('persona', {}).get('teks', 'santai, jelas, memakai kamu')}",
-         f"Tokoh di video ini: {_tokoh_desc(kartu)}. Gaya visual: gerak {kartu.get('gerak')}, layout {kartu.get('layout')}.",
+         f"Tokoh di video ini: {_tokoh_desc(kartu)}. Gaya visual: gerak {kartu.get('gerak')}, layout {kartu.get('layout')}. {_palet(kartu)}",
          f"\n# VARIASI WAJIB UNTUK VIDEO INI\n- Pola naskah: {var['pola']['teks']}\n- Rumus hook: {var['hook']['teks']}\n- Gaya penjelasan: {var['penjelasan']['teks']}",
          ("- Topik yang SUDAH dibuat akun ini (jangan diulang, cari sudut lain): " + "; ".join(t for t in topik_lama if t)) if topik_lama else "",
          ("- Analogi yang sudah dipakai (jangan dipakai lagi): " + "; ".join(analogi_lama)) if analogi_lama else ""]
@@ -136,6 +160,7 @@ def prompt_sketsa(akun, niche, var, kartu, mode, teks=None, durasi=60):
          "- Tetap di niche akun; kalau ada fakta/angka harus benar (cek WebSearch). Sisipkan satu pelajaran kecil kalau niche-nya edukasi.",
          "- ORISINAL: jangan meniru tokoh, nama, slogan, atau lelucon kreator lain (Tekotok, dll). Tanpa SARA, politik praktis, body shaming, kekerasan.",
          f"\n# AKUN\nNiche (TERKUNCI): {niche['nama']} — kategori {niche['kategori']}.\nPemeran tetap (pakai id ini di speaker & elemen tokoh):\n{cast}",
+         _palet(kartu),
          "- speaker 'narator' boleh dipakai maksimal 1-2 baris (pembuka/penutup)." if akun.get("narator") else "- Semua baris diucapkan pemeran (tanpa narator).",
          f"\n# VARIASI\n- Rumus hook: {var['hook']['teks']}",
          ("- Topik yang SUDAH dibuat (jangan diulang): " + "; ".join(t for t in topik_lama if t)) if topik_lama else ""]
@@ -155,7 +180,7 @@ def prompt_iklan(info, fotos, fixed_lines=None, durasi=35, kartu=None):
     p = ["Kamu copywriter + sutradara iklan video vertikal 9:16 TikTok berbahasa Indonesia (motion 2D).", SKILL,
          f"\n# PRODUK\nInfo dari user: <<<{info or '(tidak ada; lihat foto)'}>>>",
          "Foto produk (buka dengan Read untuk melihatnya): " + ", ".join(f"{os.path.basename(f)} → pakai src \"{os.path.splitext(os.path.basename(f))[0]}\"" for f in fotos),
-         f"Tokoh: {_tokoh_desc(kartu or {})}."]
+         f"Tokoh: {_tokoh_desc(kartu or {})}. {_palet(kartu) if kartu else ''}"]
     if fixed_lines:
         p.append("\n# TUGAS\nSuara iklan sudah direkam. lines FIXED (jumlah & urutan sama; boleh perbaiki salah dengar; ucap = text). Buat adegan yang menonjolkan foto produk.\nBaris:\n" +
                  "\n".join(f"{i}: {t}" for i, t in enumerate(fixed_lines)))
@@ -192,9 +217,27 @@ def periksa(plan, niche=None, durasi=60, fixed_n=None, pemeran=None):
         if d <= last and a is not ad[0]: err.append("dari_baris harus naik"); break
         if d >= len(lines): err.append("dari_baris melebihi jumlah lines"); break
         last = d
+    if ad and not pemeran:
+        if len(ad) < max(5, int(len(lines) * 0.6)): err.append(f"adegan terlalu sedikit ({len(ad)} untuk {len(lines)} kalimat); buat satu adegan per kalimat")
+        vis = sum(1 for a in ad if any(e.get("jenis") in ("gambar", "grafik", "batang", "foto", "hitung", "angka", "versus", "linimasa") for e in a.get("elemen", [])))
+        if vis < len(ad) * 0.7: err.append(f"hanya {vis} dari {len(ad)} adegan punya visual isi; tambahkan elemen gambar SVG yang sesuai kalimatnya")
+    rusak = []
+    for i, a in enumerate(ad):
+        for e in a.get("elemen", []):
+            if e.get("jenis") == "gambar" and not _svg_ok(e.get("svg", "")): rusak.append(i)
+    if rusak: err.append(f"SVG rusak/tidak valid di adegan {sorted(set(rusak))[:8]}")
     m = plan.get("meta") or {}
     if not m.get("yt_judul"): err.append("meta.yt_judul kosong")
     return err
+
+
+def _svg_ok(svg):
+    from .motion.elemen import bersihkan_svg
+    import xml.etree.ElementTree as ET
+    svg = bersihkan_svg(svg)
+    if not svg: return False
+    try: ET.fromstring(svg); return True
+    except ET.ParseError: return False
 
 
 def rapikan(plan):
