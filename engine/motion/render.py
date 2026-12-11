@@ -73,7 +73,10 @@ def bangun(job):
                     if os.path.isfile(p): el["_path"] = p; break
                 nb = os.path.join(job, el["src"] + "_nobg.png")
                 if os.path.isfile(nb): el["_path"] = nb; el["_transparan"] = True
-            if jn in ("sorot", "stempel", "angka", "ikon", "harga") and el["t0"] > 0: sfx.append([round(el["t0"], 3), "pop"])
+            bunyi = el.get("sfx") or {"sorot": "pop", "stempel": "kejut", "angka": "ding", "ikon": "pop", "harga": "ding", "gambar": "tap",
+                                       "grafik": "naik", "hitung": "naik", "batang": "naik"}.get(jn)
+            if bunyi and bunyi != "tanpa" and el["t0"] > 0: sfx.append([round(el["t0"], 3), bunyi])
+            if jn == "hitung" and el.get("sfx") in (None, "naik"): sfx.append([round(el["t0"] + float(el.get("lama", 1.4)), 3), "ding"])
             if jn in ("daftar", "linimasa"):
                 for tt in el.get("t_items", []): sfx.append([round(tt, 3), "tik"])
             els.append(el)
