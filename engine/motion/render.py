@@ -326,7 +326,8 @@ class Penggambar:
 def render_range(job, a, b, out):
     P = Penggambar(job)
     for n in range(a, b):
-        out.write(bytes(P.frame(n).get_data()))
+        s = P.frame(n)                      # keep the surface alive while its pixels are copied out
+        s.flush(); out.write(bytes(s.get_data())); s.finish(); del s
 
 
 def total_frames(job):
