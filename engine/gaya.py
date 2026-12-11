@@ -61,7 +61,11 @@ def _weights(axis, moods):
     out = []
     for o in options(axis):
         m = set(o.get("mood", []))
-        out.append(1.0 + 4.0 * len(m & moods) if m else 1.5)
+        if not m: out.append(1.5); continue
+        hit = len(m & moods)
+        if hit: out.append(1.0 + 4.0 * hit)
+        elif axis == "tokoh" and o["id"].startswith("maskot"): out.append(0.0)   # a coin mascot never shows up in an animal/history video
+        else: out.append(0.5)
     return out
 
 
