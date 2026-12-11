@@ -57,6 +57,7 @@ def unggah(jobdir, plats=None):
                 posted["yt"] = AK.yt(a["id"]).upload(video, meta.get("yt_judul"), yt_desc(meta, job.get("sumber")), meta.get("yt_tag"), a.get("yt_privacy", "public"))
             elif plat == "fb":
                 vid, posted["fb"] = AK.meta(a["id"]).upload_fb(video, caption(meta, "fb")); job["fb_vid"] = vid
+                from . import komentar as KOM; KOM.catat_video(a["id"], vid)
             elif plat == "ig":
                 _, posted["ig"] = AK.meta(a["id"]).upload_ig(video, caption(meta, "ig"))
             elif plat == "th":

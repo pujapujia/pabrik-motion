@@ -11,7 +11,7 @@ os.makedirs(DIR, exist_ok=True)
 
 DEFAULT = {"nama": "", "niche_id": None, "niche_custom": None, "narator": None, "persona": None,
            "platform": {"yt": True, "fb": True, "ig": True, "th": True}, "yt_privacy": "public",
-           "jadwal": [], "auto": False, "format": "narasi", "pemeran": [], "durasi": 60, "musik": True, "ciri_tetap": {}, "riwayat": {"video": []}, "dibuat": 0}
+           "jadwal": [], "auto": False, "format": "narasi", "pemeran": [], "durasi": 45, "musik": True, "balas_komentar": True, "ciri_tetap": {}, "riwayat": {"video": []}, "dibuat": 0}
 
 
 def dir_akun(aid): return os.path.join(DIR, aid)

@@ -1,5 +1,6 @@
 """Final audio: voice + optional background music (ducked under the voice) + light sound effects
-(pop on badges/numbers, tick on list items, whoosh on scene changes), synthesised here — no sound files needed."""
+(pop on badges, tick on list items, whoosh on scene changes, tap when a drawing lands, ding on a number, rising sweep under charts,
+boom on a surprise), synthesised here — no sound files needed."""
 import json, os, random, subprocess, wave
 import numpy as np
 
@@ -26,7 +27,30 @@ def _wus(r):
     return x * env * 0.22
 
 
-SYN = {"pop": _pop, "tik": _tik, "wus": _wus}
+def _ding(r):   # number / answer reveal: small bell
+    n = int(0.6 * SR); t = np.arange(n) / SR
+    return (np.sin(2 * np.pi * 1320 * t) + 0.45 * np.sin(2 * np.pi * 2640 * t) + 0.2 * np.sin(2 * np.pi * 3960 * t)) * np.exp(-t * 7) * 0.16
+
+
+def _naik(r):   # rising sweep under a chart/counter
+    n = int(0.55 * SR); t = np.arange(n) / SR
+    f = 260 + 900 * (t / t[-1]) ** 2; ph = 2 * np.pi * np.cumsum(f) / SR
+    return np.sin(ph) * np.sin(np.linspace(0, np.pi, n)) ** 1.5 * 0.14
+
+
+def _tap(r):    # soft thump when a drawing lands
+    n = int(0.14 * SR); t = np.arange(n) / SR
+    return np.sin(2 * np.pi * 150 * t * (1 - 0.5 * t / t[-1])) * np.exp(-t * 30) * 0.42
+
+
+def _kejut(r):  # low boom + air for a surprising fact
+    n = int(0.7 * SR); t = np.arange(n) / SR; rng = np.random.default_rng(r)
+    boom = np.sin(2 * np.pi * 55 * t) * np.exp(-t * 5) * 0.5
+    air = np.convolve(rng.standard_normal(n), np.ones(40) / 40, mode="same") * np.exp(-t * 6) * 0.25
+    return boom + air
+
+
+SYN = {"pop": _pop, "tik": _tik, "wus": _wus, "ding": _ding, "naik": _naik, "tap": _tap, "kejut": _kejut}
 
 
 def sfx_track(events, dur, out):
