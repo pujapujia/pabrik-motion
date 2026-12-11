@@ -48,8 +48,14 @@ def pilih_variasi(riw, rnd=None):
 
 ELEMEN_DOC = f"""
 Elemen (field "jenis"), semua opsional selain jenis; "cue" = kata di kalimat saat elemen muncul:
+- peta {{fokus: ["nama negara", ...], wilayah: "dunia|asia_tenggara|asia|asia_timur|asia_selatan|eropa|afrika|timur_tengah|amerika_utara|amerika_selatan|oseania|pasifik", sorot: [{{negara, warna: aksen|aksen2|merah|hijau|biru|kuning}}], label: [{{negara, teks}} atau {{lat, lon, teks}}], pin: [{{lat, lon, teks}}], rute: [[[lat,lon],[lat,lon],...]], zoom_dari: "dunia" atau null}}
+    → PETA ASLI (bentuk negara sungguhan). Otomatis zoom dari dunia ke fokus, negara di `sorot` diwarnai. WAJIB untuk semua kalimat soal negara, benua, kota, lokasi, jarak, rute, perbatasan. Nama negara boleh bahasa Indonesia/Inggris.
+- benda {{emoji: "🦒" atau nama Inggris "giraffe", jumlah: 1-120, coret: N, label, gerak: napas|goyang|melayang|putar|diam, masuk: muncul|kiri|kanan}}
+    → ILUSTRASI ASLI flat berwarna (hewan, makanan, kendaraan, bangunan, alat, orang, olahraga, alam, benda apa pun yang ada emojinya). jumlah>1 = grid berisi N buah (pas untuk "26 kali", "100 orang"), coret = N terakhir dicoret silang merah.
+    Perbandingan ukuran: {{jenis:"benda", items: [{{emoji:"🧍", label:"1,7 m", skala:1.7}}, {{emoji:"🦒", label:"5,5 m", skala:5.5}}]}} → digambar sesuai skala asli.
+- bendera {{negara: "Jepang" atau ["Indonesia","Jepang"], label}} → bendera asli berkibar.
 - gambar {{svg: "<svg viewBox='0 0 800 800' ...>...</svg>", label: "maks 4 kata (opsional)", masuk: muncul|kiri|kanan|naik, gerak: napas|goyang|melayang|putar|diam}}
-    → VISUAL UTAMA. Kamu menggambar sendiri isi kalimat itu sebagai SVG 2D flat (lihat ATURAN GAMBAR).
+    → hanya untuk diagram/skema/adegan khusus yang TIDAK bisa pakai peta/benda/bendera. Kamu menggambar SVG 2D flat (lihat ATURAN GAMBAR). JANGAN pernah menggambar peta atau hewan/benda umum pakai SVG.
 - judul {{text, ukuran: besar|sedang|kecil, warna: biasa|aksen|redup}}  → zona atas
 - sorot {{text, warna: aksen|aksen2}}  → label/pill zona atas
 - harga {{coret: "Rp150.000", harga: "Rp99.000"}}  → iklan
@@ -74,7 +80,8 @@ Tata letak otomatis: judul/sorot/harga di atas, maks 2 visual di tengah (tokoh +
 ATURAN VISUAL (riset retensi Shorts: visual berganti tiap 2-4 detik dan HARUS menunjukkan persis yang diucapkan; visual generik malah bikin orang pergi):
 - Satu adegan per 1 kalimat (maks 2 kalimat pendek). Video 60 detik = 14-22 adegan.
 - Hampir setiap adegan wajib punya 1 visual yang nyambung langsung dengan kalimatnya: biasanya `gambar`, atau grafik/batang/angka/hitung kalau isinya data asli.
-  Contoh: kalimat soal jerapah → gambar jerapah; soal peta/negara → gambar peta/bentuk wilayah dengan label; soal proses → diagram langkah berpanah.
+  Utamakan GAMBAR ASLI: negara/lokasi/jarak → `peta`; hewan/benda/makanan/kendaraan/bangunan/orang → `benda`; negara sebagai identitas → `bendera`; angka banyak benda → `benda` dengan jumlah; data → grafik/batang/angka; proses/skema → `gambar` (SVG).
+  Contoh: "jerapah setinggi 5 meter" → benda items manusia vs jerapah; "Rusia negara terluas" → peta fokus Rusia; "gagal 26 kali" → benda 🏀 jumlah 26 coret 26.
 - Variasikan JENIS visual sepanjang video, jangan itu-itu saja: benda/hewan close-up, diagram berlabel dengan panah, penampang/bagian dalam, peta/lokasi dengan penanda,
   perbandingan ukuran (A di samping B), proses/alur, sebelum vs sesudah, kumpulan banyak benda untuk angka, linimasa, zoom ke detail.
 - `tokoh` hanya pemanis: paling banyak 1 dari 4 adegan. Jangan biarkan adegan cuma berisi tokoh + judul.
@@ -223,13 +230,13 @@ def periksa(plan, niche=None, durasi=60, fixed_n=None, pemeran=None):
         if d <= last and a is not ad[0]: err.append("dari_baris harus naik"); break
         if d >= len(lines): err.append("dari_baris melebihi jumlah lines"); break
         last = d
-    VIS = ("gambar", "grafik", "batang", "foto", "hitung", "angka", "versus", "linimasa")
+    VIS = ("gambar", "peta", "benda", "bendera", "grafik", "batang", "foto", "hitung", "angka", "versus", "linimasa")
     if ad and not pemeran and not any(e.get("jenis") in VIS for e in ad[0].get("elemen", [])):
         err.append("adegan pertama wajib punya visual besar pemancing penasaran (gambar/angka), bukan cuma judul")
     if ad and not pemeran:
         if len(ad) < max(5, int(len(lines) * 0.6)): err.append(f"adegan terlalu sedikit ({len(ad)} untuk {len(lines)} kalimat); buat satu adegan per kalimat")
         vis = sum(1 for a in ad if any(e.get("jenis") in VIS for e in a.get("elemen", [])))
-        if vis < len(ad) * 0.7: err.append(f"hanya {vis} dari {len(ad)} adegan punya visual isi; tambahkan elemen gambar SVG yang sesuai kalimatnya")
+        if vis < len(ad) * 0.7: err.append(f"hanya {vis} dari {len(ad)} adegan punya visual isi; tambahkan visual yang sesuai kalimatnya (peta/benda/bendera/grafik, atau gambar SVG untuk diagram)")
     rusak = []
     for i, a in enumerate(ad):
         for e in a.get("elemen", []):
