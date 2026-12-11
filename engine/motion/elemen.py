@@ -1,7 +1,7 @@
 """Scene elements. Each draw function: fn(c, g, el, t, box) where box = (cx, cy, w, h) and el['t0'] = entrance time.
 Element types (what Claude may use) are listed in JENIS; anything unknown is skipped safely."""
 import zlib, json
-import math, os, random
+import math, os, random, re, sys
 import cairocffi as cairo
 from .kanvas import (W, H, teks, masuk_teks, prog_masuk, isi, garis, mix, rrect, clamp, ease, ease_io, wrap, font, lebar, fit_size)
 from .tokoh import tokoh as draw_tokoh, ayam as draw_ayam, POSES, MOODS, PROPS
@@ -353,7 +353,71 @@ def stempel(c, g, el, t, box):
     c.move_to(-tw / 2, 0); c.set_source_rgba(*g.acc2, min(1, p * 2)); c.show_text(s); c.restore()
 
 
+
+# ---------------------------------------------------------------- topic drawing (SVG written by Claude for this exact sentence)
+_svg_cache = {}
+_SVG_BAD = re.compile(r"<script.*?</script>|<foreignObject.*?</foreignObject>|<(?:script|foreignObject|iframe|image)[^>]*/?>|\son\w+\s*=\s*(\"[^\"]*\"|'[^']*')", re.S | re.I)
+
+
+def bersihkan_svg(svg):
+    """drop scripts, external images/links and event handlers; returns '' if it is not an SVG"""
+    svg = (svg or "").strip()
+    if "<svg" not in svg or len(svg) > 120000: return ""
+    svg = svg[svg.find("<svg"):svg.rfind("</svg>") + 6]
+    svg = _SVG_BAD.sub("", svg)
+    svg = re.sub(r'(?:xlink:)?href\s*=\s*"(?!#)[^"]*"', "", svg)
+    if "xmlns=" not in svg[:300]: svg = svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"', 1)
+    return svg
+
+
+def _viewbox(svg):
+    m = re.search(r'viewBox\s*=\s*"([\d.\-\s,]+)"', svg)
+    if m:
+        v = [float(x) for x in re.split(r"[\s,]+", m.group(1).strip()) if x]
+        if len(v) == 4 and v[2] > 0 and v[3] > 0: return v[2], v[3]
+    mw = re.search(r'<svg[^>]*\swidth\s*=\s*"([\d.]+)', svg); mh = re.search(r'<svg[^>]*\sheight\s*=\s*"([\d.]+)', svg)
+    return (float(mw.group(1)), float(mh.group(1))) if mw and mh else (800.0, 800.0)
+
+
+def svg_surface(svg, bw, bh):
+    key = (zlib.crc32(svg.encode()), int(bw), int(bh))
+    if key in _svg_cache: return _svg_cache[key]
+    sfc = None
+    try:
+        import cairosvg, io
+        clean = bersihkan_svg(svg)
+        if clean:
+            vw, vh = _viewbox(clean); k = min(bw / vw, bh / vh)
+            png = cairosvg.svg2png(bytestring=clean.encode(), output_width=max(8, int(vw * k)), output_height=max(8, int(vh * k)), unsafe=False)
+            sfc = cairo.ImageSurface.create_from_png(io.BytesIO(png))
+    except Exception as e:
+        print("gambar svg gagal:", str(e)[:200], file=sys.stderr)
+    _svg_cache[key] = sfc; return sfc
+
+
+def gambar(c, g, el, t, box):
+    cx, cy, w, h = box
+    p = prog_masuk(g, t, el["t0"])
+    if p <= 0: return
+    lab = el.get("label")
+    sfc = svg_surface(el.get("svg", ""), w * 0.96, (h - (90 if lab else 0)) * 0.96)
+    if sfc is None: return draw_ikon(c, g, el.get("cadangan", "bintang"), cx, cy, min(w, h) * 0.55, t=t)
+    iw, ih = sfc.get_width(), sfc.get_height(); u = t - el["t0"]
+    masuk = el.get("masuk", "muncul")
+    sc = 0.6 + 0.4 * g.masuk(p) if masuk in ("muncul", "pop") else 1.0
+    dx = {"kiri": -1, "kanan": 1}.get(masuk, 0) * 300 * (1 - g.masuk(p)); dy = 160 * (1 - g.masuk(p)) if masuk == "naik" else 0
+    gerak = el.get("gerak", "napas"); rot = 0.0; bob = 0.0
+    if gerak == "goyang": rot = 0.035 * math.sin(u * 2.2)
+    elif gerak == "napas": sc *= 1 + 0.018 * math.sin(u * 2.4)
+    elif gerak == "melayang": bob = 10 * math.sin(u * 1.8)
+    elif gerak == "putar": rot = u * 0.35
+    zoom = 1 + 0.05 * clamp(u / 6) if el.get("zoom", True) else 1
+    c.save(); c.translate(cx + dx, cy - (45 if lab else 0) + dy + bob); c.rotate(rot); c.scale(sc * zoom, sc * zoom)
+    c.set_source_surface(sfc, -iw / 2, -ih / 2); c.paint_with_alpha(min(1.0, p * 2.5)); c.restore()
+    if lab: masuk_teks(c, g, g.T(lab), cx, cy + h / 2 - 30, 58, g.ink, t, el["t0"] + 0.2, fam=g.fbody, maxw=w)
+
+
 DRAW = {"judul": judul, "sorot": sorot, "harga": harga, "angka": angka, "hitung": hitung, "tokoh": tokoh, "ikon": ikon, "grafik": grafik,
         "batang": batang, "daftar": daftar, "versus": versus, "kutipan": kutipan, "foto": foto, "progres": progres,
-        "kerumunan": kerumunan, "linimasa": linimasa, "stempel": stempel}
+        "kerumunan": kerumunan, "linimasa": linimasa, "stempel": stempel, "gambar": gambar}
 JENIS = list(DRAW)
