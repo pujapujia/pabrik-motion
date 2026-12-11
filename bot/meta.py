@@ -6,13 +6,18 @@ import requests
 V = os.getenv("META_VERSI", "v25.0")
 GRAPH = f"https://graph.facebook.com/{V}"
 REDIRECT = os.getenv("META_REDIRECT", "https://localhost/")
-IZIN = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "pages_manage_engagement", "publish_video",
-        "instagram_basic", "instagram_content_publish", "business_management"]
+IZIN_FB = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "pages_manage_engagement", "business_management"]
+IZIN_IG = ["instagram_basic", "instagram_content_publish"]
 
 
 class Meta:
     def __init__(self, data_dir):
-        self.file = os.path.join(data_dir, "meta.json")
+        self.file = os.path.join(data_dir, "meta.json"); self.akun_file = os.path.join(data_dir, "akun.json")
+
+    def _ig_aktif(self):
+        """ask Instagram permissions only when the account has Instagram switched on"""
+        try: return bool(json.load(open(self.akun_file)).get("platform", {}).get("ig", True))
+        except Exception: return True
 
     def data(self): return json.load(open(self.file)) if os.path.exists(self.file) else {}
 
@@ -37,11 +42,12 @@ class Meta:
             e = j.get("error", {}); raise RuntimeError(f"Meta {e.get('code')}: {e.get('message') or r.text[:300]}")
         return j
 
-    def link_login(self):
+    def link_login(self, ig=None):
         d = self.data()
         if not d.get("app_id"): raise ValueError("App ID Meta belum diisi.")
+        if ig is None: ig = self._ig_aktif()
         d["state"] = secrets.token_urlsafe(12); self.save(d)
-        q = {"client_id": d["app_id"], "redirect_uri": REDIRECT, "state": d["state"], "response_type": "code", "scope": ",".join(IZIN)}
+        q = {"client_id": d["app_id"], "redirect_uri": REDIRECT, "state": d["state"], "response_type": "code", "scope": ",".join(IZIN_FB + (IZIN_IG if ig else []))}
         return f"https://www.facebook.com/{V}/dialog/oauth?" + urllib.parse.urlencode(q)
 
     def exchange(self, url):
