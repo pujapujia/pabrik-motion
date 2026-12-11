@@ -1,0 +1,241 @@
+"""Claude Code on the VPS (`claude -p`): ONE call per video returns script + storyboard + per-platform metadata.
+The code (not Claude) picks the pattern, hook formula and explanation style so variety is guaranteed."""
+import json, os, random, re, shutil, subprocess
+from .motion.elemen import JENIS
+from .motion.ikon import IKON
+from .motion.tokoh import POSES, MOODS, PROPS
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+POLA = json.load(open(os.path.join(ROOT, "config", "pola.json")))
+SKILL = open(os.path.join(ROOT, "skill", "SKILL.md"), encoding="utf-8").read().split("---", 2)[-1]
+KATA_PER_DETIK = 2.3
+LARANGAN_BUKA = ["hai guys", "halo semua", "halo guys", "di video kali ini", "di video ini", "selamat datang", "tahu nggak", "tau nggak", "kalian tahu"]
+
+
+def _run(prompt, tools=None, timeout=1500):
+    exe = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
+    if not os.path.exists(exe):
+        raise RuntimeError("Claude Code belum terpasang/login di VPS. Jalankan `claude` sekali di VPS lalu login.")
+    cmd = [exe, "-p", "--output-format", "json"]
+    if tools: cmd += ["--allowedTools", ",".join(tools)]
+    r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, cwd=ROOT)
+    if r.returncode != 0: raise RuntimeError(f"claude gagal: {(r.stderr or r.stdout)[-600:]}")
+    try:
+        js = json.loads(r.stdout); txt = js.get("result", "")
+        if js.get("is_error"): raise RuntimeError(txt[:600])
+    except json.JSONDecodeError:
+        txt = r.stdout
+    return txt
+
+
+def extract_json(txt):
+    m = re.search(r"```(?:json)?\s*(\{.*\})\s*```", txt, re.S)
+    s = m.group(1) if m else txt[txt.find("{"): txt.rfind("}") + 1]
+    return json.loads(s)
+
+
+# ---------------------------------------------------------------- variety picks
+def pilih_variasi(riw, rnd=None):
+    """riw: account history dict. Avoid the last few patterns/hooks/styles of this account."""
+    rnd = rnd or random.Random()
+    def pick(kind, n_avoid):
+        used = [h.get(kind) for h in riw.get("video", [])[-n_avoid:]]
+        opts = [o for o in POLA[kind] if o["id"] not in used] or POLA[kind]
+        return rnd.choice(opts)
+    return {"pola": pick("pola", 4), "hook": pick("hook", 5), "penjelasan": pick("penjelasan", 3)}
+
+
+ELEMEN_DOC = f"""
+Elemen (field "jenis"), semua opsional selain jenis; "cue" = kata di kalimat saat elemen muncul:
+- judul {{text, ukuran: besar|sedang|kecil, warna: biasa|aksen|redup}}  → zona atas
+- sorot {{text, warna: aksen|aksen2}}  → label/pill zona atas
+- harga {{coret: "Rp150.000", harga: "Rp99.000"}}  → iklan
+- angka {{text: "1%", sub: "sehari"}}  → angka raksasa
+- hitung {{dari, ke, desimal, awalan: "Rp", akhiran: "", sub, lama: detik}}  → angka berjalan
+- tokoh {{pose, mood, prop, pikiran: "teks gelembung", hadap: kanan|kiri, skala}}
+    pose: {", ".join(POSES)} | mood: {", ".join(MOODS)} | prop: {", ".join(PROPS)}
+- ikon {{nama, label, teks (angka utk kalender)}}  nama: {", ".join(IKON)}
+- grafik {{bentuk: naik|turun|kurva_majemuk|datar_lalu_naik, nilai: [angka...] (opsional, data asli), label_awal, label_akhir, tokoh_jalan: true|false, lama}}
+- batang {{items: [{{label, nilai, teks}}] (≤5), sorot: index}}  → perbandingan
+- daftar {{items: ["..."] (≤5), cues: ["kata", ...], mundur: true|false}}
+- versus {{kiri: {{judul, ikon}}, kanan: {{judul, ikon}}}}
+- kutipan {{text, oleh}}  → kata-kata
+- foto {{src: "foto1"}}  → hanya iklan, foto dari user
+- progres {{nilai: 0..1, label}}
+- kerumunan {{n: 3..6, cue_berhenti: "kata"}}  → banyak orang, sebagian berhenti
+- linimasa {{items: ["..."] (≤5), cues: [...]}}
+- stempel {{text}}  → cap miring di atas visual
+Adegan boleh punya "lokasi" (latar tempat yang digambar): kamar, kafe, kantor, kelas, dapur, kota, taman, alam, pantai, ruang_tamu, buku_catatan, jalan_malam — pilih yang cocok dengan isi kalimat dan variasikan antar adegan; kosongkan untuk latar gaya video.
+Tata letak otomatis: judul/sorot/harga di atas, maks 2 visual di tengah (tokoh + 1 visual = berdampingan), stempel di atas visual.
+"""
+
+SKEMA = """
+Kembalikan SATU objek JSON saja (tanpa penjelasan lain):
+{
+ "judul": "judul internal",
+ "topik": "topik singkat (untuk riwayat)",
+ "analogi": "perumpamaan utama yang dipakai, atau ''",
+ "hook_kandidat": ["...", "...", "..."], "hook_terpilih": 0,
+ "lines": [{"text": "kalimat tampil", "ucap": "kalimat dibaca TTS"}],
+ "sumber": [{"klaim": "...", "url": "https://..."}],
+ "adegan": [{"dari_baris": 0, "lokasi": "kafe", "elemen": [ {...}, ... ]}],
+ "mood": ["kata mood"],
+ "meta": {
+   "yt_judul": "...", "yt_deskripsi": "...", "yt_tag": ["..."], "yt_hashtag": ["#..."],
+   "ig_caption": "...", "ig_hashtag": ["#..."], "fb_caption": "...", "fb_hashtag": ["#..."],
+   "threads_teks": "...", "threads_tag": "satukata"
+ }
+}
+lines[0].text = hook_kandidat[hook_terpilih]. adegan[0].dari_baris = 0. dari_baris naik berurutan, menunjuk index lines.
+"""
+
+
+def _tokoh_desc(kartu):
+    t = kartu.get("tokoh", "hoodie")
+    return {"hoodie": "anak muda ber-hoodie", "kemeja": "pekerja berkemeja & dasi", "rambut_panjang": "perempuan berambut panjang",
+            "hijab": "perempuan berhijab", "kakek": "kakek berkacamata", "anak": "anak kecil", "maskot_bulat": "maskot bulat lucu",
+            "maskot_koin": "maskot koin emas", "tanpa": "TANPA tokoh (pakai ikon/grafik/teks saja; elemen tokoh akan diganti ikon)"}.get(t, t)
+
+
+def prompt_konten(akun, niche, var, kartu, mode, teks=None, fixed_lines=None, durasi=60):
+    riw = akun.get("riwayat", {})
+    topik_lama = [v.get("topik") for v in riw.get("video", [])][-50:]
+    analogi_lama = [v.get("analogi") for v in riw.get("video", []) if v.get("analogi")][-30:]
+    kata = int(durasi * KATA_PER_DETIK)
+    p = ["Kamu penulis naskah + sutradara video motion 2D vertikal 9:16 berbahasa Indonesia.", SKILL,
+         f"\n# AKUN\nNiche (TERKUNCI, jangan keluar dari niche ini): {niche['nama']} — kategori {niche['kategori']}.",
+         f"Persona narator (TERKUNCI): {akun.get('persona', {}).get('teks', 'santai, jelas, memakai kamu')}",
+         f"Tokoh di video ini: {_tokoh_desc(kartu)}. Gaya visual: gerak {kartu.get('gerak')}, layout {kartu.get('layout')}.",
+         f"\n# VARIASI WAJIB UNTUK VIDEO INI\n- Pola naskah: {var['pola']['teks']}\n- Rumus hook: {var['hook']['teks']}\n- Gaya penjelasan: {var['penjelasan']['teks']}",
+         ("- Topik yang SUDAH dibuat akun ini (jangan diulang, cari sudut lain): " + "; ".join(t for t in topik_lama if t)) if topik_lama else "",
+         ("- Analogi yang sudah dipakai (jangan dipakai lagi): " + "; ".join(analogi_lama)) if analogi_lama else ""]
+    if mode == "otomatis":
+        p.append(f"\n# TUGAS\nPilih SATU topik menarik di niche ini (boleh dari yang sedang ramai—cek WebSearch). Tulis naskah ±{durasi} detik (±{kata} kata). Cek fakta.")
+    elif mode == "topik":
+        p.append(f"\n# TUGAS\nBuat video ±{durasi} detik (±{kata} kata) tentang arahan user ini (tetap di niche): <<<{teks}>>>. Cek fakta.")
+    elif mode == "naskah":
+        p.append("\n# TUGAS\nNaskah dari user dipakai APA ADANYA (pecah per kalimat ke lines; ucap = versi TTS; jangan ubah isi). Buat adegan + metadata.\n<<<\n" + teks + "\n>>>")
+    elif mode == "suara":
+        p.append("\n# TUGAS\nSuara sudah direkam. lines FIXED: jumlah & urutan sama persis; text boleh memperbaiki salah dengar transkrip tanpa mengubah makna; ucap = text.\n"
+                 "Baris:\n" + "\n".join(f"{i}: {t}" for i, t in enumerate(fixed_lines)))
+    p += ["\n# ELEMEN VISUAL" + ELEMEN_DOC, "# FORMAT" + SKEMA]
+    return "\n".join(x for x in p if x)
+
+
+def prompt_sketsa(akun, niche, var, kartu, mode, teks=None, durasi=60):
+    riw = akun.get("riwayat", {})
+    topik_lama = [v.get("topik") for v in riw.get("video", [])][-50:]
+    kata = int(durasi * KATA_PER_DETIK)
+    cast = "\n".join(f"- id `{p['id']}`: {p['nama']} — {p.get('sifat') or 'sifat bebas, konsisten tiap episode'}" for p in akun.get("pemeran", []))
+    p = ["Kamu penulis + sutradara SKETSA KOMEDI animasi 2D vertikal 9:16 berbahasa Indonesia. Pemerannya AYAM kartun original yang saling ngobrol.",
+         SKILL,
+         "\n# GAYA SKETSA",
+         "- Komedi kehidupan sehari-hari orang Indonesia: relatable, observasional, sindiran halus terhadap kebiasaan (bukan menghina orang/kelompok).",
+         "- Struktur: situasi biasa (0-5 dtk) → makin absurd/eskalasi → punchline atau twist di baris terakhir. Boleh callback lelucon awal.",
+         "- Dialog pendek dan natural (bahasa santai sopan: gue/lo atau aku/kamu sesuai sifat tokoh), 8-16 baris, satu baris = satu ucapan.",
+         "- Tetap di niche akun; kalau ada fakta/angka harus benar (cek WebSearch). Sisipkan satu pelajaran kecil kalau niche-nya edukasi.",
+         "- ORISINAL: jangan meniru tokoh, nama, slogan, atau lelucon kreator lain (Tekotok, dll). Tanpa SARA, politik praktis, body shaming, kekerasan.",
+         f"\n# AKUN\nNiche (TERKUNCI): {niche['nama']} — kategori {niche['kategori']}.\nPemeran tetap (pakai id ini di speaker & elemen tokoh):\n{cast}",
+         "- speaker 'narator' boleh dipakai maksimal 1-2 baris (pembuka/penutup)." if akun.get("narator") else "- Semua baris diucapkan pemeran (tanpa narator).",
+         f"\n# VARIASI\n- Rumus hook: {var['hook']['teks']}",
+         ("- Topik yang SUDAH dibuat (jangan diulang): " + "; ".join(t for t in topik_lama if t)) if topik_lama else ""]
+    if mode == "otomatis": p.append(f"\n# TUGAS\nBuat SATU episode ±{durasi} detik (±{kata} kata dialog). Boleh dari kejadian yang sedang ramai (cek WebSearch) asal di niche ini.")
+    elif mode == "topik": p.append(f"\n# TUGAS\nBuat episode ±{durasi} detik tentang: <<<{teks}>>>")
+    else: p.append("\n# TUGAS\nPakai naskah user APA ADANYA (format 'Nama: kalimat'; petakan nama ke id pemeran):\n<<<\n" + (teks or "") + "\n>>>")
+    p += ["\n# ELEMEN VISUAL" + ELEMEN_DOC +
+          "\nKHUSUS SKETSA: tokoh WAJIB pakai field \"pemeran\": \"<id>\" (yang sedang bicara harus ada di adegan). 1-3 pemeran per adegan; "
+          "ganti adegan tiap 1-3 baris; pakai lokasi yang cocok; sorot/stempel untuk momen lucu; pose & mood mengikuti emosi baris.",
+          "# FORMAT" + SKEMA.replace('"lines": [{"text": "kalimat tampil", "ucap": "kalimat dibaca TTS"}]',
+                                     '"lines": [{"speaker": "<id pemeran atau narator>", "text": "kalimat tampil", "ucap": "kalimat dibaca TTS", "jeda": 0.3}]')]
+    return "\n".join(x for x in p if x)
+
+
+def prompt_iklan(info, fotos, fixed_lines=None, durasi=35, kartu=None):
+    kata = int(durasi * KATA_PER_DETIK)
+    p = ["Kamu copywriter + sutradara iklan video vertikal 9:16 TikTok berbahasa Indonesia (motion 2D).", SKILL,
+         f"\n# PRODUK\nInfo dari user: <<<{info or '(tidak ada; lihat foto)'}>>>",
+         "Foto produk (buka dengan Read untuk melihatnya): " + ", ".join(f"{os.path.basename(f)} → pakai src \"{os.path.splitext(os.path.basename(f))[0]}\"" for f in fotos),
+         f"Tokoh: {_tokoh_desc(kartu or {})}."]
+    if fixed_lines:
+        p.append("\n# TUGAS\nSuara iklan sudah direkam. lines FIXED (jumlah & urutan sama; boleh perbaiki salah dengar; ucap = text). Buat adegan yang menonjolkan foto produk.\nBaris:\n" +
+                 "\n".join(f"{i}: {t}" for i, t in enumerate(fixed_lines)))
+    else:
+        p.append(f"\n# TUGAS\nTulis naskah iklan ±{durasi} detik (±{kata} kata) mengikuti struktur iklan di aturan. Pakai foto produk di ≥ separuh adegan.")
+    p += ["\n# ELEMEN VISUAL" + ELEMEN_DOC, "# FORMAT" + SKEMA]
+    return "\n".join(p)
+
+
+# ---------------------------------------------------------------- quality gate
+def periksa(plan, niche=None, durasi=60, fixed_n=None, pemeran=None):
+    err = []
+    lines = plan.get("lines") or []
+    if not lines: return ["lines kosong"]
+    if pemeran:
+        ids = set(pemeran) | {"narator"}
+        bad = sorted({l.get("speaker") for l in lines if l.get("speaker") not in ids}, key=str)
+        if bad: err.append(f"speaker tidak dikenal: {bad}; pakai salah satu {sorted(ids)}")
+        if len(lines) < 6: err.append("sketsa minimal 6 baris dialog")
+    if fixed_n is not None and len(lines) != fixed_n: err.append(f"jumlah lines harus {fixed_n}, bukan {len(lines)}")
+    nw = sum(len(l.get("text", "").split()) for l in lines)
+    if fixed_n is None and not (durasi * KATA_PER_DETIK * 0.7 <= nw <= durasi * KATA_PER_DETIK * 1.3):
+        err.append(f"panjang naskah {nw} kata; target ±{int(durasi * KATA_PER_DETIK)}")
+    h = lines[0].get("text", "").lower()
+    if fixed_n is None:
+        if len(h.split()) > 14: err.append("kalimat hook lebih dari 14 kata")
+        if any(h.startswith(x) or x in h[:30] for x in LARANGAN_BUKA): err.append("hook dibuka dengan basa-basi yang dilarang")
+    if niche and niche.get("butuh_sumber") and fixed_n is None and not plan.get("sumber"): err.append("niche ini wajib mencantumkan sumber fakta")
+    ad = plan.get("adegan") or []
+    if not ad or int(ad[0].get("dari_baris", -1)) != 0: err.append("adegan[0].dari_baris harus 0")
+    last = -1
+    for a in ad:
+        d = int(a.get("dari_baris", 0))
+        if d <= last and a is not ad[0]: err.append("dari_baris harus naik"); break
+        if d >= len(lines): err.append("dari_baris melebihi jumlah lines"); break
+        last = d
+    m = plan.get("meta") or {}
+    if not m.get("yt_judul"): err.append("meta.yt_judul kosong")
+    return err
+
+
+def rapikan(plan):
+    """Auto-fix small mistakes instead of failing."""
+    for l in plan.get("lines", []):
+        l["text"] = re.sub(r"\s+", " ", l.get("text", "")).strip(); l["ucap"] = re.sub(r"\s+", " ", l.get("ucap") or l["text"]).strip()
+    for a in plan.get("adegan", []):
+        ok = []
+        for e in a.get("elemen", []):
+            j = e.get("jenis")
+            if j not in JENIS: continue
+            if j == "ikon" and e.get("nama") not in IKON: e["nama"] = "bintang"
+            if j == "tokoh":
+                if e.get("pose") not in POSES: e["pose"] = "idle"
+                if e.get("mood") not in MOODS: e["mood"] = "neutral"
+                if e.get("prop") and e["prop"] not in PROPS: e.pop("prop")
+            ok.append(e)
+        a["elemen"] = ok
+    m = plan.setdefault("meta", {})
+    m["yt_judul"] = (m.get("yt_judul") or plan.get("judul", "Video"))[:95]
+    m["ig_hashtag"] = [h if h.startswith("#") else "#" + h for h in (m.get("ig_hashtag") or [])][:5]
+    m["yt_hashtag"] = [h if h.startswith("#") else "#" + h for h in (m.get("yt_hashtag") or [])][:5]
+    m["fb_hashtag"] = [h if h.startswith("#") else "#" + h for h in (m.get("fb_hashtag") or [])][:5]
+    tags, tot = [], 0
+    for t in m.get("yt_tag") or []:
+        t = t.strip().lstrip("#")
+        c = len(t) + (2 if " " in t else 0) + 1
+        if t and tot + c <= 480: tags.append(t); tot += c
+    m["yt_tag"] = tags
+    m["threads_tag"] = re.sub(r"[^0-9A-Za-z]", "", (m.get("threads_tag") or "").lstrip("#"))[:50]
+    return plan
+
+
+def buat_rencana(prompt, niche=None, durasi=60, fixed_n=None, tools=("WebSearch", "WebFetch", "Read"), progress=None, pemeran=None):
+    plan = extract_json(_run(prompt, tools=list(tools)))
+    plan = rapikan(plan); err = periksa(plan, niche, durasi, fixed_n, pemeran)
+    if err:
+        if progress: progress("✍️ Naskah diperbaiki: " + "; ".join(err)[:120])
+        fix = prompt + "\n\n# REVISI\nJSON sebelumnya:\n" + json.dumps(plan, ensure_ascii=False)[:12000] + "\n\nMasalah yang WAJIB diperbaiki:\n- " + "\n- ".join(err) + "\nKembalikan JSON lengkap yang sudah diperbaiki."
+        plan = rapikan(extract_json(_run(fix, tools=list(tools))))
+        err = periksa(plan, niche, durasi, fixed_n, pemeran)
+        if fixed_n is not None and len(plan.get("lines", [])) != fixed_n: raise RuntimeError("Claude mengubah jumlah baris suara.")
+        if err: print("peringatan kualitas:", err)
+    return plan
