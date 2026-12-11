@@ -51,22 +51,28 @@ def konten(job, akun, store, mode="otomatis", teks=None, audio=None, progress=No
     from bot import akun as AK
     niche = AK.niche_akun(akun)
     if not niche: raise RuntimeError("Akun ini belum punya niche. Kunci niche dulu di menu akun.")
-    riw = akun.get("riwayat", {}); durasi = int(akun.get("durasi", 60))
+    riw = akun.get("riwayat", {}); durasi = int(akun.get("durasi", 45))
+    from bot import komentar as KOM
+    try: koms = KOM.kumpulkan(akun)
+    except Exception as e: print("komentar:", e); koms = []
+    if koms: _p(progress, f"💬 {len(koms)} komentar baru ikut dibalas")
+    ek = KOM.prompt(koms, (akun.get("persona") or {}).get("nama", ""))
     kartu = G.buat_kartu(akun["id"], niche.get("mood", []), akun.get("ciri_tetap"))
     var = C.pilih_variasi(riw)
     _p(progress, f"✍️ Claude menulis naskah ({var['pola']['id']} · hook {var['hook']['id']} · {var['penjelasan']['id']})…")
     wav = os.path.join(job, "suara.wav")
     if akun.get("format") == "sketsa":
-        return _sketsa(job, akun, store, niche, var, kartu, mode, teks, durasi, progress, cancel)
+        res = _sketsa(job, akun, store, niche, var, kartu, mode, teks, durasi, progress, cancel, ek)
+        KOM.simpan_balasan(akun["id"], koms, res["plan"].get("balasan")); return res
     if mode == "suara":
         V_src = audio; S.ke_wav(V_src, wav)
         _p(progress, "👂 Mendengarkan suara (Whisper)…")
         spoken, how = V.kata_audio(store, wav)
         lines0 = kalimat(teks) if teks else S.kalimat_dari_kata(spoken)
         if not lines0: raise RuntimeError("Suara tidak bisa ditranskrip. Kirim naskahnya juga (caption atau pesan berikutnya).")
-        plan = C.buat_rencana(C.prompt_konten(akun, niche, var, kartu, "suara", fixed_lines=lines0, durasi=durasi), niche, durasi, fixed_n=len(lines0), progress=progress)
+        plan = C.buat_rencana(C.prompt_konten(akun, niche, var, kartu, "suara", fixed_lines=lines0, durasi=durasi) + ek, niche, durasi, fixed_n=len(lines0), progress=progress)
     else:
-        plan = C.buat_rencana(C.prompt_konten(akun, niche, var, kartu, mode, teks=teks, durasi=durasi), niche, durasi, progress=progress)
+        plan = C.buat_rencana(C.prompt_konten(akun, niche, var, kartu, mode, teks=teks, durasi=durasi) + ek, niche, durasi, progress=progress)
         _cek(cancel); _p(progress, "🎙️ Membuat suara narator…")
         ucap = " ".join(l["ucap"] for l in plan["lines"])
         mp3 = os.path.join(job, "suara.mp3")
@@ -74,6 +80,8 @@ def konten(job, akun, store, mode="otomatis", teks=None, audio=None, progress=No
         S.ke_wav(mp3, wav)
         if not spoken: spoken, _ = V.kata_audio(store, wav)
     _cek(cancel)
+    n_bls = KOM.simpan_balasan(akun["id"], koms, plan.get("balasan"))
+    if n_bls: _p(progress, f"💬 {n_bls} balasan komentar dijadwalkan")
     lines = [l["text"] for l in plan["lines"]]
     words, how = _timing(job, lines, spoken, wav)
     _p(progress, f"⏱️ Sinkron {len(words)} kata ({how})")
@@ -86,11 +94,11 @@ def konten(job, akun, store, mode="otomatis", teks=None, audio=None, progress=No
     return {"video": out, "telegram": tg, "durasi": dur, "plan": plan, "meta": plan.get("meta", {}), "kartu": kartu}
 
 
-def _sketsa(job, akun, store, niche, var, kartu, mode, teks, durasi, progress, cancel):
+def _sketsa(job, akun, store, niche, var, kartu, mode, teks, durasi, progress, cancel, ek=""):
     from bot import akun as AK
     cast = {pm["id"]: pm for pm in akun.get("pemeran", [])}
     if len(cast) < 2: raise RuntimeError("Format sketsa butuh minimal 2 pemeran (menu akun → 🐔 Pemeran).")
-    plan = C.buat_rencana(C.prompt_sketsa(akun, niche, var, kartu, mode, teks, durasi), niche, durasi, progress=progress, pemeran=cast)
+    plan = C.buat_rencana(C.prompt_sketsa(akun, niche, var, kartu, mode, teks, durasi) + ek, niche, durasi, progress=progress, pemeran=cast)
     for ln in plan["lines"]:
         if ln.get("speaker") not in cast and ln.get("speaker") != "narator": ln["speaker"] = list(cast)[0]
     plan["pemeran"] = {k: {"nama": v["nama"], "warna": v.get("warna", "putih"), "aksesori": v.get("aksesori", "")} for k, v in cast.items()}

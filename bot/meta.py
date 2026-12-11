@@ -121,6 +121,17 @@ class Meta:
             time.sleep(20)
         return None
 
+    def komentar(self, vid, limit=50):
+        """newest top-level comments on one of the Page's reels/videos"""
+        p = self._page()
+        j = self._cek(requests.get(f"{GRAPH}/{vid}/comments", params={"fields": "id,message,from{id,name},created_time", "filter": "toplevel",
+                                                                     "order": "reverse_chronological", "limit": limit, "access_token": p["token"]}, timeout=60))
+        return j.get("data", [])
+
+    def balas(self, comment_id, teks):
+        p = self._page()
+        return self._cek(requests.post(f"{GRAPH}/{comment_id}/comments", data={"message": teks, "access_token": p["token"]}, timeout=60))
+
     def upload_ig(self, video, caption):
         p = self._page()
         if not p.get("ig"): raise RuntimeError("Page ini tidak tertaut ke akun Instagram profesional.")
