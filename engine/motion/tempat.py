@@ -167,7 +167,7 @@ def gambar(g, kind, seed=0):
         _rect(c, 130, 0, 3, H, (0.9, 0.35, 0.35), 0.7)
         for y in range(180, H, 330): _circle(c, 55, y, 18, mix(g.bg, (0, 0, 0), 0.25))
     # push the place back so foreground pops
-    c.set_source_rgba(*g.bg, 0.30 if kind != "buku_catatan" else 0.0); c.paint()
+    c.set_source_rgba(*g.bg, 0.45 if kind != "buku_catatan" else 0.0); c.paint()
     # calm band behind the title zone so titles stay readable on bright skies/walls
     gr = cairo.LinearGradient(0, 0, 0, 900)
     gr.add_color_stop_rgba(0, *g.bg, 0.0 if kind == "buku_catatan" else 0.55); gr.add_color_stop_rgba(0.6, *g.bg, 0.35 if kind != "buku_catatan" else 0); gr.add_color_stop_rgba(1, *g.bg, 0)

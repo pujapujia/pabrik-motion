@@ -3,7 +3,7 @@ Job folder needs: plan.json (lines + adegan), waktu.json (words with times), kar
 Run one frame range:  python -m engine.motion.render JOB A B  > raw BGRA frames on stdout."""
 import json, math, os, re, subprocess, sys, time
 import cairocffi as cairo
-from .kanvas import W, H, FPS, CAP_Y, Gaya, teks, font, lebar, rrect, isi, mix, clamp, ease, fit_size
+from .kanvas import W, H, FPS, CAP_Y, Gaya, teks, font, lebar, rrect, isi, mix, clamp, ease, fit_size, prog_masuk
 from . import latar, elemen as E, tempat as TP, gaya_gambar as GG
 import numpy as np
 import cv2
@@ -121,14 +121,27 @@ def layout(c, g, sc, t, k=0, bagian="semua"):
         y = 300 if L != "bingkai" else 330
     tx, anchor, rot, tw = (90, "l", 0.0, 760) if V == "kiri" else (cx, "c", (-0.05 if V == "miring" else 0.0), 820)
     y0 = y
-    for e in atas:
-        if L == "penuh" and e["jenis"] == "judul": e = dict(e, ukuran="sedang" if e.get("ukuran", "besar") == "besar" else e.get("ukuran"))
-        if V == "bawah" and e["jenis"] == "judul": e = dict(e, ukuran="sedang" if e.get("ukuran", "besar") == "besar" else e.get("ukuran"))
-        if e["jenis"] == "judul":
-            used = E.judul(c, g, dict(e, _anchor=anchor, _rot=rot), t, (tx, y + 60, tw, 0)); y += used + 16
-        else:
-            bx = tx + (200 if anchor == "l" else 0)
-            used = E.DRAW[e["jenis"]](c, g, e, t, (bx, y, tw, 0)); y += used + 10
+
+    def blok_atas(yy):
+        for e in atas:
+            if L == "penuh" and e["jenis"] == "judul": e = dict(e, ukuran="sedang" if e.get("ukuran", "besar") == "besar" else e.get("ukuran"))
+            if V == "bawah" and e["jenis"] == "judul": e = dict(e, ukuran="sedang" if e.get("ukuran", "besar") == "besar" else e.get("ukuran"))
+            if e["jenis"] == "judul":
+                used = E.judul(c, g, dict(e, _anchor=anchor, _rot=rot), t, (tx, yy + 60, tw, 0)); yy += used + 16
+            else:
+                bx = tx + (200 if anchor == "l" else 0)
+                used = E.DRAW[e["jenis"]](c, g, e, t, (bx, yy, tw, 0)); yy += used + 10
+        return yy
+    if atas and bagian != "teks" and g.k.get("judul") not in ("stiker", "kotak"):   # readable plate behind the title (sticker/box titles carry their own)
+        skip = g._skip_teks; g._skip_teks = True; y_end = blok_atas(y); g._skip_teks = skip
+        a0 = clamp(prog_masuk(g, t, atas[0]["t0"]) * 3)
+        if a0 > 0:
+            px = 50 if anchor == "l" else tx - tw / 2 - 40; pw = tw + 80 if anchor == "c" else W - 100
+            rrect(c, px, y0 + 4, pw, y_end - y0 + 22, 30); c.set_source_rgba(*g.bg, 0.78 * a0); c.fill()
+    if bagian == "gambar":
+        skip = g._skip_teks; g._skip_teks = True; y = blok_atas(y); g._skip_teks = skip
+    else:
+        y = blok_atas(y)
     if V == "bawah":
         top, bot = 330, 990
     else:
@@ -199,7 +212,8 @@ def caption(c, g, tl, t):
     tx = lambda s: g.T(s) if style != "karaoke" else s
     if style == "satu_kata":
         w = ws[0]; p = clamp((t - w["s"]) / 0.12)
-        size = fit_size(c, g.ftitle, tx(w["w"]), 128, 820)
+        size = fit_size(c, g.ftitle, tx(w["w"]), 128, 820); font(c, g.ftitle, size); ww = lebar(c, tx(w["w"]))
+        rrect(c, 520 - ww / 2 - 34, CAP_Y - size * 0.95, ww + 68, size * 1.35, 26); c.set_source_rgba(*g.bg, 0.78); c.fill()
         _outline_text(c, g, tx(w["w"]), 520, CAP_Y, size, g.acc if len(w["w"]) > 5 else g.ink, g.ftitle, scale=0.8 + 0.2 * ease(p))
         return
     fam = g.ftitle if style in ("besar", "kotak") else g.fbody
@@ -217,6 +231,9 @@ def caption(c, g, tl, t):
         size -= 6
     p = clamp((t - st) / 0.16); sc = 0.88 + 0.12 * ease(p)
     lh = size * 1.18; y0 = CAP_Y - (len(lines) - 1) * lh / 2
+    if style in ("besar", "karaoke"):
+        mw = max(sum(ww for _, ww in ln) + size * 0.28 * (len(ln) - 1) for ln in lines)
+        rrect(c, 520 - mw / 2 - 34, y0 - size * 0.95, mw + 68, len(lines) * lh + size * 0.35, 26); c.set_source_rgba(*g.bg, 0.78); c.fill()
     if style == "bar":
         bh = len(lines) * lh + 50
         rrect(c, 60, y0 - size - 20, 900, bh, 22); isi(c, g, mix(g.bg, (0, 0, 0), 0.55) if g.dark else mix(g.ink, g.bg, 0.05), alpha=0.85)
