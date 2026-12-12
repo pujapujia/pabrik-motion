@@ -72,6 +72,8 @@ def sorot(c, g, el, t, box):
     sc = 0.4 + 0.6 * g.masuk(p); rot = el.get("miring", -0.03)
     bg = g.acc2 if el.get("warna") == "aksen2" else g.acc
     fg = (0.07, 0.07, 0.08) if sum(bg) > 1.6 else (1, 1, 1)
+    if getattr(g, "sinema", False):   # clean white label like a news/explainer pill
+        rot = 0.0; fg = mix(bg, (0, 0, 0), 0.55); bg = (0.97, 0.97, 0.96)
     c.save(); c.translate(cx, y + size * 0.6); c.rotate(rot); c.scale(sc, sc)
     rrect(c, -tw / 2 - 30, -size * 0.95, tw + 60, size * 1.4, 18); isi(c, g, bg)
     c.move_to(-tw / 2, size * 0.18); c.set_source_rgb(*fg); c.show_text(s); c.restore()
@@ -123,6 +125,9 @@ def tokoh(c, g, el, t, box):
                   warna=pm.get("warna", "putih"), aksesori=pm.get("aksesori", ""), bicara=(spk == el["pemeran"]), prop=el.get("prop"),
                   alpha=min(1, p * 3), face=-1 if el.get("hadap") == "kiri" else 1, seed=zlib.crc32(el["pemeran"].encode()) % 97)
         return
+    if getattr(g, "sinema", False):   # cinematic look: an expressive shaded emoji face / person instead of a drawn figure
+        nm = POSE_EMOJI.get(el.get("pose")) or WAJAH.get(el.get("mood"), WAJAH["neutral"])
+        return benda(c, g, dict(el, emoji=nm, items=None, label=el.get("pikiran")), t, box)
     var = g.k.get("tokoh", "hoodie")
     if var == "tanpa":  # no character in this style: show the prop/mood as an icon instead
         nm = {"phone": "hp", "book": "buku", "cup": "cangkir", "money": "uang", "coin": "koin", "jar": "koin", "calc": "target", "bag": "keranjang"}.get(el.get("prop"), "orang")
@@ -146,6 +151,8 @@ def tokoh(c, g, el, t, box):
 
 def ikon(c, g, el, t, box):
     cx, cy, w, h = box
+    if getattr(g, "sinema", False) and el.get("nama") in IKON_EMOJI and not el.get("teks"):
+        return benda(c, g, dict(el, emoji=IKON_EMOJI[el["nama"]], items=None, skala=0.62), t, box)
     sc, a = _scale_in(g, t, el["t0"])
     if sc <= 0: return
     size = min(w, h) * 0.7 * sc
@@ -436,6 +443,60 @@ def _ilus(path, size):
     return _ilus_cache[key]
 
 
+_bayang_cache = {}
+
+
+def _bayang(path, size):
+    """soft drop-shadow silhouette of an illustration (blurred alpha), cached"""
+    key = (path, int(size))
+    if key not in _bayang_cache:
+        sh = None
+        src = _ilus(path, size)
+        if src is not None:
+            import numpy as np, cv2
+            iw, ih = src.get_width(), src.get_height(); pad = int(size * 0.12)
+            al = np.ndarray((ih, src.get_stride() // 4, 4), np.uint8, src.get_data())[:, :iw, 3]
+            big = np.zeros((ih + 2 * pad, iw + 2 * pad), np.uint8); big[pad:pad + ih, pad:pad + iw] = al
+            big = cv2.GaussianBlur(big, (0, 0), max(2, size * 0.035))
+            sh = cairo.ImageSurface(cairo.FORMAT_ARGB32, big.shape[1], big.shape[0])
+            arr = np.ndarray((big.shape[0], sh.get_stride() // 4, 4), np.uint8, sh.get_data())
+            arr[:] = 0; arr[:, :big.shape[1], 3] = big; sh.mark_dirty()
+        _bayang_cache[key] = sh
+    return _bayang_cache[key]
+
+
+def _pahlawan(c, g, path, sfc, x, y, k=1.0, rot=0.0, alpha=1.0, size=None, glow=True, lantai=True):
+    """draw an illustration as the lit hero of the frame: back glow, contact shadow, soft drop shadow, then the art"""
+    iw, ih = sfc.get_width(), sfc.get_height(); w2, h2 = iw * k, ih * k
+    if glow and getattr(g, "sinema", False):
+        gr = cairo.RadialGradient(x, y, 0, x, y, max(w2, h2) * 0.75)
+        gr.add_color_stop_rgba(0, *mix(g.bg2, (1, 1, 1), 0.35), 0.35 * alpha); gr.add_color_stop_rgba(1, *g.bg2, 0)
+        c.set_source(gr); c.arc(x, y, max(w2, h2) * 0.75, 0, 2 * math.pi); c.fill()
+    if lantai:
+        fy = y + h2 * 0.48
+        c.save(); c.translate(x, fy); c.scale(1, 0.16)
+        gr = cairo.RadialGradient(0, 0, 0, 0, 0, w2 * 0.5)
+        gr.add_color_stop_rgba(0, 0, 0, 0, 0.45 * alpha); gr.add_color_stop_rgba(1, 0, 0, 0, 0)
+        c.set_source(gr); c.arc(0, 0, w2 * 0.5, 0, 2 * math.pi); c.fill(); c.restore()
+    sh = _bayang(path, size or iw)
+    if sh is not None:
+        sw, shh = sh.get_width(), sh.get_height()
+        c.save(); c.translate(x + w2 * 0.03, y + h2 * 0.05); c.rotate(rot); c.scale(k, k)
+        c.set_source_surface(sh, -sw / 2, -shh / 2); c.paint_with_alpha(0.5 * alpha); c.restore()
+    _tempel(c, sfc, x, y, k, rot, alpha)
+
+
+IKON_EMOJI = {"jam": "alarm clock", "kalender": "calendar", "uang": "money bag", "koin": "coin", "dompet": "purse", "hati": "red heart", "bintang": "star",
+              "centang": "check mark button", "silang": "cross mark", "hp": "mobile phone", "rumah": "house", "lampu": "light bulb", "api": "fire",
+              "bumi": "globe showing asia australia", "buku": "books", "naik": "chart increasing", "turun": "chart decreasing", "cangkir": "hot beverage",
+              "makanan": "pot of food", "mobil": "automobile", "pesawat": "airplane", "otak": "brain", "peringatan": "warning", "hadiah": "wrapped gift",
+              "keranjang": "shopping cart", "gembok": "locked", "jam_pasir": "hourglass done", "tetes": "droplet", "daun": "herb", "matahari": "sun",
+              "bulan": "crescent moon", "orang": "person standing", "target": "direct hit", "kunci": "key", "tanya": "red question mark"}
+WAJAH = {"neutral": "slightly smiling face", "happy": "grinning face with big eyes", "sad": "pensive face", "tired": "tired face", "confused": "confused face",
+         "shock": "astonished face", "angry": "angry face", "wink": "winking face"}
+POSE_EMOJI = {"think": "thinking face", "walk": "person walking", "celebrate": "party popper", "fist": "flexed biceps", "wave": "waving hand"}
+
+
 def _tempel(c, sfc, x, y, k=1.0, rot=0.0, alpha=1.0):
     iw, ih = sfc.get_width(), sfc.get_height()
     c.save(); c.translate(x, y); c.rotate(rot); c.scale(k, k); c.set_source_surface(sfc, -iw / 2, -ih / 2); c.paint_with_alpha(alpha); c.restore()
@@ -453,15 +514,16 @@ def benda(c, g, el, t, box):
     n = max(1, min(int(el.get("jumlah", 1) or 1), 120)); coret = int(el.get("coret", 0) or 0)
     if len(items) == 1 and n > 1:
         path = A.cari_emoji(items[0].get("emoji") or items[0].get("nama"))
-        cols = max(1, round(math.sqrt(n * w / hh))); rows = math.ceil(n / cols); cell = min(w / cols, hh / rows)
+        cols = n if n <= 3 else 2 if n == 4 else 3 if n <= 9 else max(1, round(math.sqrt(n * w / hh))); rows = math.ceil(n / cols); cell = min(w / cols, hh / rows)
         sfc = _ilus(path, cell * 0.86) if path else None
         x0 = cx - cell * cols / 2 + cell / 2; y0 = cy - (100 if lab else 0) / 2 - cell * rows / 2 + cell / 2
         lama = min(1.6, 0.06 * n)
         for i in range(n):
             ti = el["t0"] + lama * i / n; q = prog_masuk(g, t, ti)
             if q <= 0: break
-            x = x0 + (i % cols) * cell; y = y0 + (i // cols) * cell; mati = i >= n - coret and t > el["t0"] + lama + 0.4
-            if sfc: _tempel(c, sfc, x, y, 0.5 + 0.5 * g.masuk(q), alpha=0.35 if mati else 1.0)
+            sisa = n - (rows - 1) * cols; geser = (cols - sisa) * cell / 2 if i // cols == rows - 1 else 0   # centre the last row
+            x = x0 + (i % cols) * cell + geser; y = y0 + (i // cols) * cell; mati = i >= n - coret and t > el["t0"] + lama + 0.4
+            if sfc: _pahlawan(c, g, path, sfc, x, y, 0.5 + 0.5 * g.masuk(q), alpha=0.35 if mati else 1.0, size=cell * 0.86, glow=False, lantai=False)
             else: draw_ikon(c, g, "bintang", x, y, cell * 0.7, t=t)
             if mati:
                 c.set_source_rgb(0.9, 0.2, 0.2); c.set_line_width(max(4, cell * 0.08)); d = cell * 0.3
@@ -470,8 +532,8 @@ def benda(c, g, el, t, box):
         k = len(items); sk = [float(it.get("skala", 1) or 1) for it in items]; mx = max(sk)
         base = cy - (100 if lab else 0) / 2 + hh / 2 - 70
         # true-to-scale heights: the biggest item fills the height, others shrink by their real ratio (never below 18%)
-        tinggi = [max(hh * 0.18, (hh - 90) * s / mx) for s in sk]
-        lebar_ = [min(tg, w / k * 1.1) for tg in tinggi]; gap = max(10, (w - sum(lebar_)) / (k + 1))
+        tinggi = [max(hh * 0.18, (hh - 150) * s / mx) for s in sk]
+        lebar_ = [min(tg, w / k * 0.95) for tg in tinggi]; gap = max(10, (w - sum(lebar_)) / (k + 1))
         x = cx - w / 2 + gap
         for i, it in enumerate(items):
             q = prog_masuk(g, t, el["t0"] + 0.25 * i)
@@ -479,14 +541,14 @@ def benda(c, g, el, t, box):
             if q <= 0: continue
             path = A.cari_emoji(it.get("emoji") or it.get("nama")) or (A.bendera(it["negara"]) if it.get("negara") else None)
             sfc = _ilus(path, max(24, tinggi[i])) if path else None
-            if sfc: _tempel(c, sfc, xm, base - sfc.get_height() / 2 * g.masuk(q), g.masuk(q))
+            if sfc: _pahlawan(c, g, path, sfc, xm, base - sfc.get_height() / 2 * g.masuk(q), g.masuk(q), size=max(24, tinggi[i]), glow=False)
             top = base - (sfc.get_height() if sfc else tinggi[i]) * g.masuk(q)
             if it.get("label"): teks(c, g, g.T(str(it["label"])), xm, top - 24, 52, g.acc if i == sk.index(mx) else g.ink, fam=g.ftitle, alpha=min(1, q * 2), maxw=max(160, lebar_[i] + gap))
         c.set_source_rgba(*g.ink, 0.5); c.set_line_width(4); c.move_to(cx - w / 2 + 20, base + 8); c.line_to(cx + w / 2 - 20, base + 8); c.stroke()
     else:
         it = items[0]; path = A.cari_emoji(it.get("emoji") or it.get("nama"))
         if not path: return draw_ikon(c, g, el.get("cadangan", "bintang"), cx, cy, min(w, h) * 0.55, t=t)
-        size = min(w, hh) * float(el.get("skala", 0.82)); sfc = _ilus(path, size)
+        size = min(w, hh) * float(el.get("skala", 0.86 if getattr(g, "sinema", False) else 0.82)); sfc = _ilus(path, size)
         if not sfc: return
         sc = 0.6 + 0.4 * g.masuk(p); rot = 0.0; bob = 0.0; gerak = el.get("gerak", "napas")
         if gerak == "goyang": rot = 0.04 * math.sin(u * 2.2)
@@ -494,7 +556,7 @@ def benda(c, g, el, t, box):
         elif gerak == "melayang": bob = 12 * math.sin(u * 1.8)
         elif gerak == "putar": rot = u * 0.4
         dx = {"kiri": -1, "kanan": 1}.get(el.get("masuk"), 0) * 300 * (1 - g.masuk(p))
-        _tempel(c, sfc, cx + dx, cy - (50 if lab else 0) + bob, sc, rot, min(1.0, p * 2.5))
+        _pahlawan(c, g, path, sfc, cx + dx, cy - (50 if lab else 0) + bob, sc, rot, min(1.0, p * 2.5), size=size)
     if lab: masuk_teks(c, g, g.T(lab), cx, cy + h / 2 - 30, 60, g.ink, t, el["t0"] + 0.3, fam=g.fbody, maxw=w)
 
 
