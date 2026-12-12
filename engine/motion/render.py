@@ -3,8 +3,8 @@ Job folder needs: plan.json (lines + adegan), waktu.json (words with times), kar
 Run one frame range:  python -m engine.motion.render JOB A B  > raw BGRA frames on stdout."""
 import json, math, os, re, subprocess, sys, time
 import cairocffi as cairo
-from .kanvas import W, H, FPS, CAP_Y, Gaya, teks, font, lebar, rrect, isi, mix, clamp, ease, fit_size, prog_masuk
-from . import latar, elemen as E, tempat as TP, gaya_gambar as GG
+from .kanvas import W, H, FPS, CAP_Y, SINEMA, Gaya, teks, font, lebar, rrect, isi, mix, clamp, ease, fit_size, prog_masuk
+from . import latar, elemen as E, tempat as TP, gaya_gambar as GG, atmosfer as AT
 import numpy as np
 import cv2
 
@@ -83,11 +83,11 @@ def bangun(job):
         sc["els"] = els
         if k: sfx.append([round(sc["start"], 3), "wus"])
     return {"plan": plan, "words": words, "kartu": kartu, "scenes": scenes, "end": end, "sfx": sfx,
-            "chunks": chunks(words, kartu.get("subtitle", "besar"))}
+            "chunks": chunks(words, "sinema" if SINEMA else kartu.get("subtitle", "besar"))}
 
 
 def chunks(words, style):
-    lim = {"karaoke": (6, 30), "bar": (5, 30), "kotak": (3, 18), "besar": (3, 18), "satu_kata": (1, 99)}.get(style, (3, 18))
+    lim = {"karaoke": (6, 30), "bar": (5, 30), "kotak": (3, 18), "besar": (3, 18), "satu_kata": (1, 99), "sinema": (4, 24)}.get(style, (3, 18))
     out, cur = [], []
     for i, w in enumerate(words):
         if cur and (words[cur[0]]["line"] != w["line"] or len(cur) >= lim[0] or sum(len(words[j]["w"]) + 1 for j in cur) + len(w["w"]) > lim[1]):
@@ -135,7 +135,7 @@ def layout(c, g, sc, t, k=0, bagian="semua"):
                 bx = tx + (200 if anchor == "l" else 0)
                 used = E.DRAW[e["jenis"]](c, g, e, t, (bx, yy, tw, 0)); yy += used + 10
         return yy
-    if atas and bagian != "teks" and g.k.get("judul") not in ("stiker", "kotak"):   # readable plate behind the title (sticker/box titles carry their own)
+    if atas and bagian != "teks" and g.k.get("judul") not in ("stiker", "kotak") and not g.sinema:   # readable plate behind the title (sticker/box titles carry their own)
         skip = g._skip_teks; g._skip_teks = True; y_end = blok_atas(y); g._skip_teks = skip
         a0 = clamp(prog_masuk(g, t, atas[0]["t0"]) * 3)
         if a0 > 0:
@@ -181,7 +181,9 @@ def layout(c, g, sc, t, k=0, bagian="semua"):
 
 
 def kamera(c, g, sc, t, k):
-    mode = g.k.get("kamera", "diam"); into = t - sc["start"]; dur = max(0.5, sc["end"] - sc["start"]); p = min(1.0, into / dur)
+    mode = g.k.get("kamera", "diam")
+    if g.sinema and mode not in ("dorong", "parallax"): mode = "dorong"
+    into = t - sc["start"]; dur = max(0.5, sc["end"] - sc["start"]); p = min(1.0, into / dur)
     if mode == "dorong":
         z = 1.0 + 0.06 * p; c.translate(W / 2, H * 0.45); c.scale(z, z); c.translate(-W / 2, -H * 0.45)
     elif mode == "geser":
@@ -199,7 +201,38 @@ def frame_bingkai(c, g):
 
 
 # ---------------------------------------------------------------- captions
+def caption_sinema(c, g, tl, t):
+    """clean white subtitle with the spoken word in the accent colour, soft shadow, no box (max 2 lines)"""
+    words = tl["words"]; cur = None
+    for st, en, ch in tl["chunks"]:
+        if st - 0.02 <= t < en: cur = (st, en, ch); break
+    if not cur: return
+    st, en, ch = cur; ws = [words[i] for i in ch]
+    act = max([i for i, w in enumerate(ws) if w["s"] <= t + 0.03] or [0])
+    fam = g.fbody; size = 84
+    while True:
+        font(c, fam, size); gap = size * 0.3; lines = [[]]; wsum = 0
+        for i, w in enumerate(ws):
+            ww = lebar(c, w["w"])
+            if lines[-1] and wsum + gap + ww > 880: lines.append([]); wsum = 0
+            lines[-1].append((i, ww)); wsum += ww + gap
+        if len(lines) <= 2 or size < 50: break
+        size -= 6
+    p = clamp((t - st) / 0.14); lh = size * 1.2; y0 = CAP_Y - (len(lines) - 1) * lh / 2 + 30 * (1 - ease(p))
+    for li, ln in enumerate(lines):
+        tot = sum(ww for _, ww in ln) + size * 0.3 * (len(ln) - 1); x = 540 - tot / 2; y = y0 + li * lh
+        for i, ww in ln:
+            w = ws[i]; on = i == act; col = g.acc if on else (1, 1, 1)
+            font(c, fam, size)
+            for dx, dy, a in ((0, 6, 0.35), (0, 3, 0.45)):                      # soft drop shadow
+                c.move_to(x + dx, y + dy); c.set_source_rgba(0, 0, 0, a * min(1, p * 2)); c.show_text(w["w"])
+            c.move_to(x, y); c.text_path(w["w"]); c.set_source_rgba(0.03, 0.03, 0.05, 0.55 * min(1, p * 2)); c.set_line_width(5); c.set_line_join(1); c.stroke()
+            c.move_to(x, y); c.set_source_rgba(*col, min(1, p * 2)); c.show_text(w["w"])
+            x += ww + size * 0.3
+
+
 def caption(c, g, tl, t):
+    if g.sinema: return caption_sinema(c, g, tl, t)
     words = tl["words"]; style = g.k.get("subtitle", "besar")
     cur = None
     for st, en, ch in tl["chunks"]:
@@ -277,8 +310,10 @@ class Penggambar:
         self.bgkind = self.tl["kartu"].get("background", "glow")
         self._bg = {}
         self.gg = self.tl["kartu"].get("gaya_gambar"); self.hold = GG.held_fps(self.gg); self._last = None
+        if self.g.sinema: self.gg = None; self.hold = None; self.bgkind = "atmos"
 
     def latar(self, kind):
+        if kind not in self._bg and kind == "atmos": self._bg[kind] = AT.statis(self.g)
         if kind not in self._bg:
             self._bg[kind] = TP.gambar(self.g, kind, self.g.seed) if kind in TP.TEMPAT else latar.statis(self.g, kind)
         return self._bg[kind]
@@ -306,7 +341,7 @@ class Penggambar:
         g = self.g; tl = self.tl
         k = max([i for i, sc in enumerate(tl["scenes"]) if t >= sc["start"]] or [0])
         sc = tl["scenes"][k]; into = t - sc["start"]
-        kind = sc["a"].get("lokasi") if sc["a"].get("lokasi") in TP.TEMPAT else self.bgkind
+        kind = sc["a"].get("lokasi") if sc["a"].get("lokasi") in TP.TEMPAT and not g.sinema else self.bgkind
         if bagian != "teks": c.set_source_rgb(*g.bg); c.paint()
         par = g.k.get("kamera") == "parallax"
         if par:  # background drifts slower than the foreground: depth
@@ -315,14 +350,16 @@ class Penggambar:
             if bagian != "teks":
                 c.save(); c.translate(W / 2, H / 2); c.scale(1.08, 1.08); c.translate(-W / 2 + off * 0.3, -H / 2)
                 c.set_source_surface(self.latar(kind)); c.paint()
-                if kind not in TP.TEMPAT: latar.animasi(c, g, kind, t)
+                if kind == "atmos": AT.animasi(c, g, t)
+                elif kind not in TP.TEMPAT: latar.animasi(c, g, kind, t)
                 c.restore()
             c.save(); c.translate(off, 0)
         else:
             c.save(); kamera(c, g, sc, t, k)
             if bagian != "teks":
                 c.set_source_surface(self.latar(kind)); c.paint()
-                if kind not in TP.TEMPAT: latar.animasi(c, g, kind, t)
+                if kind == "atmos": AT.animasi(c, g, t)
+                elif kind not in TP.TEMPAT: latar.animasi(c, g, kind, t)
         tr = g.k.get("transisi", "zoom")
         if k > 0 and into < TRANS_D:
             p = ease(into / TRANS_D)
