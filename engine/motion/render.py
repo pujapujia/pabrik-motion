@@ -30,6 +30,14 @@ def siapkan_foto(job, progress=None):
     """find + download the free photos the plan asks for (once, before the parallel render). A photo that cannot be found
     becomes an illustration (benda) so the scene never ends up empty."""
     pp = os.path.join(job, "plan.json"); plan = json.load(open(pp))
+    try:
+        from engine import aset as A
+        for a in plan.get("adegan", []):
+            for e in a.get("elemen", []):
+                nm = e.get("emoji") or e.get("nama")
+                if e.get("jenis") == "benda" and not e.get("items") and int(e.get("jumlah", 1) or 1) <= 1 and nm and not A.cari_emoji(nm):
+                    e.update(jenis="foto_asli", cari=str(nm), emoji="", tampil=e.get("tampil", "kartu"))   # a photo query put in the wrong place
+    except Exception as ex: print("cek benda:", ex, file=sys.stderr)
     els = [e for a in plan.get("adegan", []) for e in a.get("elemen", []) if e.get("jenis") == "foto_asli" and not e.get("_path")]
     if not els: return
     from engine import foto as F
@@ -42,7 +50,7 @@ def siapkan_foto(job, progress=None):
         if path:
             e["_path"] = path; kredit.append(dict(F.info(path), file=os.path.basename(path)))
         else:
-            e["jenis"] = "benda"; e["emoji"] = e.get("emoji") or e.get("cadangan") or "❓"
+            e["jenis"] = "benda"; e["emoji"] = e.get("emoji") or e.get("cadangan") or "🔍"
     json.dump(plan, open(pp, "w"), ensure_ascii=False, indent=1)
     if kredit: json.dump(kredit, open(os.path.join(job, "sumber_foto.json"), "w"), ensure_ascii=False, indent=1)
 
