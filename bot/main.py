@@ -95,6 +95,7 @@ def teks_akun(a):
              f"🎯 Niche: {esc(n['nama']) + ' 🔒' if n else '— belum dikunci'}",
              f"🎙️ Suara: {esc(nar.get('voice_name', '—'))} ({nar.get('provider', '-')}, {nar.get('preset', '-')})" if nar else "🎙️ Suara: —",
              f"🗣️ Gaya narator: {esc((a.get('persona') or {}).get('nama', '—'))}",
+             f"🎨 Gaya video: {'Arsip Sinematik' if a.get('gaya_video') == 'arsip' else 'Motion 2D'}" + (" (tidak dipakai di Sketsa)" if a.get('format') == 'sketsa' and a.get('gaya_video') == 'arsip' else ""),
              f"🎭 Format: {'Sketsa komedi ayam' if a.get('format') == 'sketsa' else 'Narasi'}"
              + (f" · 🐔 {', '.join(esc(p['nama']) for p in a.get('pemeran', [])) or 'belum ada pemeran'}" if a.get('format') == 'sketsa' else ""),
              f"⏱️ Durasi {a.get('durasi', 45)} dtk · 🎵 Musik {'ON' if a.get('musik', True) else 'OFF'} · 💬 Balas komentar {'ON' if a.get('balas_komentar', True) else 'OFF'}",
@@ -115,6 +116,7 @@ def kb_akun(a):
         [B(f"{'🟢' if on.get(k) else '⚪'} {lab}", callback_data=f"pl:{aid}:{k}") for k, lab in PL.items()],
         [B("⏰ Jadwal", callback_data=f"j:{aid}"), B(f"⏱️ {a.get('durasi', 45)} dtk", callback_data=f"du:{aid}"),
          B(f"🎵 {'ON' if a.get('musik', True) else 'OFF'}", callback_data=f"mu:{aid}")],
+        [B(f"🎨 {'Arsip Sinematik' if a.get('gaya_video') == 'arsip' else 'Motion 2D'}", callback_data=f"gv:{aid}")],
         [B(f"🎭 {'Sketsa ayam' if a.get('format') == 'sketsa' else 'Narasi'}", callback_data=f"fmt:{aid}"),
          B(f"🐔 Pemeran ({len(a.get('pemeran', []))})", callback_data=f"pm:{aid}")],
         [B(f"💬 Balas komentar {'ON' if a.get('balas_komentar', True) else 'OFF'}", callback_data=f"bk:{aid}"), B("📌 Ciri tetap", callback_data=f"ct:{aid}")],
@@ -275,6 +277,16 @@ async def _tombol(q, d, ud, ctx):
             with open(p, "rb") as fh: await q.message.reply_audio(fh, title=f"Contoh {nar['voice_name']}")
         except Exception as e: await q.message.reply_text(f"(contoh suara gagal: {str(e)[:200]})")
         a = AK.baca(aid); return await q.message.reply_text(teks_akun(a), reply_markup=kb_akun(a), parse_mode="Markdown")
+    # ---------- gaya video (Motion 2D / Arsip Sinematik)
+    if d.startswith("gv:"):
+        aid = d[3:]
+        def ganti(x):
+            x["gaya_video"] = "motion" if x.get("gaya_video") == "arsip" else "arsip"
+            if x["gaya_video"] == "arsip": x["durasi"] = 60
+        AK.ubah(aid, ganti); a = AK.baca(aid)
+        extra = ("\n\n🎞️ Arsip Sinematik: foto & arsip asli + peta + kamera 3D, narator berganti emosi per adegan. Durasi diset 60 dtk."
+                 if a.get("gaya_video") == "arsip" else "")
+        return await edit(q, teks_akun(a) + extra, kb_akun(a), parse_mode="Markdown")
     # ---------- format & cast (sketch comedy with chickens)
     if d.startswith("fmt:"):
         aid = d[4:]; AK.ubah(aid, lambda x: x.__setitem__("format", "narasi" if x.get("format") == "sketsa" else "sketsa")); a = AK.baca(aid)
@@ -829,8 +841,19 @@ async def update_kode(q):
     await asyncio.sleep(1); os._exit(0)
 
 
+def _pastikan_mesin_arsip():
+    """Mesin render Arsip Sinematik (Node + Remotion + Chrome) dipasang di belakang kalau belum siap."""
+    if os.path.exists(os.path.join(ROOT, "remotion", "package.json")) and not os.path.exists(os.path.join(ROOT, "remotion", ".siap")):
+        try:
+            subprocess.run(["systemd-run", "--unit=pm-arsip", "--collect", "-p", f"WorkingDirectory={ROOT}",
+                            "bash", os.path.join(ROOT, "pasang.sh"), "--arsip"], capture_output=True, timeout=20)
+            log.info("mesin Arsip Sinematik dipasang di belakang (journalctl -u pm-arsip -f)")
+        except Exception as e: log.warning("mesin arsip: %s", e)
+
+
 async def post_init(app):
     global QUEUE
+    _pastikan_mesin_arsip()
     QUEUE = asyncio.Queue()
     for jid in sorted(os.listdir(JOBS)):
         j = baca_job(jid)
