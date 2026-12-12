@@ -9,17 +9,31 @@ import hashlib, json, os, random, re, sys, time, urllib.parse, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIR = os.path.join(ROOT, "data", "aset", "foto")
-UA = "PabrikMotion/1.0 (short educational videos; contact via github.com/pujapujia)"   # Wikimedia asks for a descriptive agent
+UA = "PabrikMotion/1.1 (https://github.com/pujapujia/pabrik-motion; educational shorts bot) python-urllib"   # Wikimedia asks for a descriptive agent with contact
 OPENVERSE = "https://api.openverse.org/v1/images/"
 COMMONS = "https://commons.wikimedia.org/w/api.php"
 LISENSI_OK = ("cc0", "pdm", "public domain", "pd-", "pd ", "no restrictions", "no known copyright")
 MIN_SISI = 700
 
 
-def _get(url, timeout=20):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json,image/*;q=0.9,*/*;q=0.5"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+_terakhir_unduh = [0.0]
+
+
+def _get(url, timeout=20, coba=4):
+    """GET with polite pacing (>= 1 s between requests) and back-off on 429 / 503 (rate limits)"""
+    import urllib.error
+    for n in range(coba):
+        tunggu = 1.0 - (time.time() - _terakhir_unduh[0])
+        if tunggu > 0: time.sleep(tunggu)
+        _terakhir_unduh[0] = time.time()
+        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json,image/*;q=0.9,*/*;q=0.5"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 503) or n == coba - 1: raise
+            ra = e.headers.get("Retry-After") if e.headers else None
+            time.sleep(min(30, float(ra)) if ra and ra.replace(".", "").isdigit() else 3 * (n + 1) ** 2)
 
 
 def _kunci(q, arah): return hashlib.sha1(f"{q.lower().strip()}|{arah}".encode()).hexdigest()[:16]
@@ -29,6 +43,8 @@ def _openverse(q, arah):
     par = {"q": q, "license": "cc0,pdm", "category": "photograph", "page_size": 20, "mature": "false"}
     if arah in ("tall", "wide", "square"): par["aspect_ratio"] = arah
     js = json.loads(_get(OPENVERSE + "?" + urllib.parse.urlencode(par)))
+    if len(js.get("results", [])) < 3:          # history / abstract topics: allow old artworks and illustrations (still CC0 / public domain)
+        par.pop("category", None); js = json.loads(_get(OPENVERSE + "?" + urllib.parse.urlencode(par)))
     out = []
     for r in js.get("results", []):
         if (r.get("license") or "").lower() not in ("cc0", "pdm") or r.get("mature"): continue
@@ -41,7 +57,7 @@ def _openverse(q, arah):
 
 def _commons(q, arah):
     par = {"action": "query", "format": "json", "generator": "search", "gsrsearch": f"{q} filetype:bitmap", "gsrnamespace": 6, "gsrlimit": 30,
-           "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata", "iiurlwidth": 1400}
+           "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata", "iiurlwidth": 1280}
     js = json.loads(_get(COMMONS + "?" + urllib.parse.urlencode(par)))
     pages = sorted((js.get("query") or {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
     out = []
@@ -77,7 +93,7 @@ def cari(q, arah="", pakai=None, seed=0):
             if len(daftar) >= 8: break
         if not daftar and arah:   # nothing in that shape: any shape
             return cari(q, "", pakai, seed)
-        json.dump({"q": q, "t": int(time.time()), "hasil": daftar[:20]}, open(idx, "w"), ensure_ascii=False)
+        if daftar: json.dump({"q": q, "t": int(time.time()), "hasil": daftar[:20]}, open(idx, "w"), ensure_ascii=False)
         daftar = {"hasil": daftar[:20]}
     hasil = daftar.get("hasil", []) if isinstance(daftar, dict) else daftar
     for i in range(len(hasil)):                       # best matches first; skip photos this video already used
@@ -160,8 +176,9 @@ def _simpan_ringan(data, p):
         print("simpan foto:", str(e)[:100], file=sys.stderr); return False
 
 
-def isi_bank(per_subjek=3, jeda=1.5):
+def isi_bank(per_subjek=3, jeda=3.0):
     """download the subjects listed in config/foto_bank.txt once (skips what is already stored). Safe to re-run."""
+    os.makedirs(DIR, exist_ok=True)
     daftar = [l.strip() for l in open(os.path.join(ROOT, "config", "foto_bank.txt"), encoding="utf-8") if l.strip() and not l.startswith("#")]
     for n, q in enumerate(daftar, 1):
         b = _bank_muat(); ada = sum(1 for r in b.values() if r.get("q") == q)
@@ -176,7 +193,7 @@ def isi_bank(per_subjek=3, jeda=1.5):
                     try: hasil += f(q, "")
                     except Exception as e: print(f"  {f.__name__}: {str(e)[:80]}")
                     if len(hasil) >= 8: break
-                json.dump({"q": q, "t": int(time.time()), "hasil": hasil[:20]}, open(idx, "w"), ensure_ascii=False)
+                if hasil: json.dump({"q": q, "t": int(time.time()), "hasil": hasil[:20]}, open(idx, "w"), ensure_ascii=False)
                 time.sleep(jeda)
             got = False
             for i, r in enumerate(hasil):
@@ -186,7 +203,7 @@ def isi_bank(per_subjek=3, jeda=1.5):
                     try:
                         if u and _simpan_ringan(_get(u, timeout=40), p): _bank_tambah(q, p); got = True; break
                     except Exception: pass
-                time.sleep(0.5)
+                time.sleep(2.0)
                 if got: pakai.add(p); break
             if not got: break
         print(f"[{n}/{len(daftar)}] {q}: {sum(1 for r in _bank_muat().values() if r.get('q') == q)} foto")
