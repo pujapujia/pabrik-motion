@@ -26,6 +26,27 @@ def _find_word(words, start_i, cue, after_t=-1):
     return None
 
 
+def siapkan_foto(job, progress=None):
+    """find + download the free photos the plan asks for (once, before the parallel render). A photo that cannot be found
+    becomes an illustration (benda) so the scene never ends up empty."""
+    pp = os.path.join(job, "plan.json"); plan = json.load(open(pp))
+    els = [e for a in plan.get("adegan", []) for e in a.get("elemen", []) if e.get("jenis") == "foto_asli" and not e.get("_path")]
+    if not els: return
+    from engine import foto as F
+    pakai = set(); kredit = []
+    for i, e in enumerate(els):
+        if progress: progress(f"🖼️ Cari foto asli {i + 1}/{len(els)}: {e.get('cari', '')[:40]}")
+        path = None
+        try: path = F.cari(e.get("cari") or e.get("label") or "", "tall" if e.get("tampil") == "penuh" else "", pakai)
+        except Exception as ex: print("foto:", ex, file=sys.stderr)
+        if path:
+            e["_path"] = path; kredit.append(dict(F.info(path), file=os.path.basename(path)))
+        else:
+            e["jenis"] = "benda"; e["emoji"] = e.get("emoji") or e.get("cadangan") or "❓"
+    json.dump(plan, open(pp, "w"), ensure_ascii=False, indent=1)
+    if kredit: json.dump(kredit, open(os.path.join(job, "sumber_foto.json"), "w"), ensure_ascii=False, indent=1)
+
+
 def bangun(job):
     plan = json.load(open(os.path.join(job, "plan.json")))
     wkt = json.load(open(os.path.join(job, "waktu.json")))
@@ -55,6 +76,7 @@ def bangun(job):
             if k == 0 and j == 0: t0 = -1.0          # hook: frame 0 already shows the first element
             el["t0"] = max(t0, sc["start"] if k else -1.0)
             if el["t0"] >= sc["end"]: el["t0"] = sc["start"] + 0.1
+            if jn == "foto_asli" and el.get("tampil") == "penuh": el["t0"] = sc["start"] - 0.2 if k else -1.0   # full-screen photo is there at the cut
             if jn in ("daftar", "linimasa") and el.get("cues"):
                 ts = []
                 for cq in el["cues"]:
@@ -73,7 +95,7 @@ def bangun(job):
                     if os.path.isfile(p): el["_path"] = p; break
                 nb = os.path.join(job, el["src"] + "_nobg.png")
                 if os.path.isfile(nb): el["_path"] = nb; el["_transparan"] = True
-            bunyi = el.get("sfx") or {"sorot": "pop", "stempel": "kejut", "angka": "ding", "ikon": "pop", "harga": "ding", "gambar": "tap", "benda": "pop", "bendera": "tap", "peta": "naik",
+            bunyi = el.get("sfx") or {"sorot": "pop", "stempel": "kejut", "angka": "ding", "ikon": "pop", "harga": "ding", "gambar": "tap", "foto_asli": "wus", "benda": "pop", "bendera": "tap", "peta": "naik",
                                        "grafik": "naik", "hitung": "naik", "batang": "naik"}.get(jn)
             if bunyi and bunyi != "tanpa" and el["t0"] > 0: sfx.append([round(el["t0"], 3), bunyi])
             if jn == "hitung" and el.get("sfx") in (None, "naik"): sfx.append([round(el["t0"] + float(el.get("lama", 1.4)), 3), "ding"])
@@ -115,7 +137,10 @@ def layout(c, g, sc, t, k=0, bagian="semua"):
     g._skip_teks = bagian == "gambar"
     els = sc["els"]; L = g.k.get("layout", "judul_atas"); V = varian_adegan(g, k)
     atas = [e for e in els if e["jenis"] in E.ATAS]; ov = [e for e in els if e["jenis"] in E.OVERLAY]
-    mid = [e for e in els if e["jenis"] not in E.ATAS and e["jenis"] not in E.OVERLAY]
+    mid = [e for e in els if e["jenis"] not in E.ATAS and e["jenis"] not in E.OVERLAY and not (e["jenis"] == "foto_asli" and e.get("tampil") == "penuh")]
+    if bagian != "teks":
+        for e in els:
+            if e["jenis"] == "foto_asli" and e.get("tampil") == "penuh": E.foto_asli(c, g, e, t, (W / 2, H / 2, W, H))
     cx = 520
     # ---- title block position by variant
     if V == "bawah":
@@ -393,6 +418,7 @@ def total_frames(job):
 
 def render_video(job, out_mp4, workers=None, progress=None, cancel=None):
     job = os.path.abspath(job); out_mp4 = os.path.abspath(out_mp4)
+    siapkan_foto(job, progress)
     n, tl = total_frames(job)
     json.dump({"sfx": tl["sfx"], "end": tl["end"]}, open(os.path.join(job, "timeline.json"), "w"))
     workers = workers or max(1, min(os.cpu_count() or 2, 8))
@@ -425,7 +451,7 @@ def render_video(job, out_mp4, workers=None, progress=None, cancel=None):
 
 
 def still(job, times, outdir):
-    P = Penggambar(job); os.makedirs(outdir, exist_ok=True); out = []
+    siapkan_foto(job); P = Penggambar(job); os.makedirs(outdir, exist_ok=True); out = []
     for t in times:
         p = os.path.join(outdir, f"t{t:05.1f}.png"); P.frame(int(t * FPS)).write_to_png(p); out.append(p)
     return out
