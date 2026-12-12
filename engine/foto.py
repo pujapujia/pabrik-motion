@@ -1,6 +1,9 @@
 """Real photos with no copyright, no API key: Openverse (CC0 / Public Domain Mark only) and Wikimedia Commons (public domain / CC0 only).
 Every photo is downloaded once into data/aset/foto/ and reused. A source list (title, license, page) is kept next to it.
-Test on the VPS:  .venv/bin/python -m engine.foto "giraffe savanna" "eiffel tower" "steam locomotive"
+Fill the local store once (list in config/foto_bank.txt):  .venv/bin/python -m engine.foto --bank
+Test a search on the VPS:  .venv/bin/python -m engine.foto "giraffe savanna" "eiffel tower" "steam locomotive"
+Photos are shrunk (long side <= 1920) and saved as compact JPEG; a later search reuses a stored photo whose subject words match,
+so the same subject never needs the internet twice.
 """
 import hashlib, json, os, random, re, sys, time, urllib.parse, urllib.request
 
@@ -62,6 +65,8 @@ def cari(q, arah="", pakai=None, seed=0):
     q = re.sub(r"\s+", " ", str(q or "")).strip()
     if not q: return None
     os.makedirs(DIR, exist_ok=True)
+    p = _dari_bank(q, arah, pakai)            # photo already in the local store: no internet needed
+    if p: return p
     k = _kunci(q, arah); idx = os.path.join(DIR, k + ".json")
     try: daftar = json.load(open(idx))
     except Exception:
@@ -84,8 +89,8 @@ def cari(q, arah="", pakai=None, seed=0):
                 try:
                     data = _get(u, timeout=40)
                     if len(data) < 15000: continue           # error page / tiny image
-                    tmp = p + ".tmp"; open(tmp, "wb").write(data); os.replace(tmp, p)
-                    if not _valid(p): os.remove(p); continue
+                    if not _simpan_ringan(data, p): continue
+                    _bank_tambah(q, p)
                     break
                 except Exception as e:
                     print("unduh foto:", str(e)[:100], file=sys.stderr)
@@ -93,6 +98,100 @@ def cari(q, arah="", pakai=None, seed=0):
             if pakai is not None: pakai.add(p)
             return p
     return None
+
+
+BANK = os.path.join(DIR, "bank.json")
+_bank = None
+KATA_BUANG = {"the", "a", "an", "of", "in", "on", "and", "with", "at", "photo", "picture", "image", "close", "up", "closeup"}
+
+
+def _kata(q): return [w for w in re.findall(r"[a-z0-9]+", q.lower()) if w not in KATA_BUANG and len(w) > 1]
+
+
+def _bank_muat():
+    global _bank
+    if _bank is None:
+        try: _bank = json.load(open(BANK))
+        except Exception: _bank = {}
+    return _bank
+
+
+def _bank_tambah(q, path):
+    b = _bank_muat(); im = None
+    try:
+        import cv2; im = cv2.imread(path); h, w = im.shape[:2]
+    except Exception: h = w = 0
+    b[os.path.basename(path)] = {"kata": _kata(q), "q": q, "w": w, "h": h}
+    tmp = BANK + ".tmp"; json.dump(b, open(tmp, "w")); os.replace(tmp, BANK)
+
+
+def _dari_bank(q, arah, pakai):
+    """reuse a stored photo whose subject words cover the main words of the search (first word = subject)"""
+    ws = _kata(q)
+    if not ws: return None
+    b = _bank_muat(); cocok = []
+    for f, r in b.items():
+        kt = set(r.get("kata", []))
+        if not kt or not kt.issubset(set(ws)) and not set(ws).issubset(kt): continue   # "giraffe" serves "giraffe savanna" and the reverse
+        p = os.path.join(DIR, f)
+        if not os.path.exists(p) or (pakai is not None and p in pakai): continue
+        if arah == "tall" and r.get("w", 0) > r.get("h", 0) * 1.1: continue
+        cocok.append((len(kt & set(ws)), f, p))
+    if not cocok: return None
+    best = max(x[0] for x in cocok)
+    p = random.choice([x[2] for x in cocok if x[0] == best])      # vary between videos
+    if pakai is not None: pakai.add(p)
+    return p
+
+
+def _simpan_ringan(data, p):
+    """decode, shrink (long side <= 1920, enough for a full-screen 1080x1920 frame), save as compact JPEG without metadata"""
+    try:
+        import numpy as np, cv2
+        im = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+        if im is None or min(im.shape[:2]) < 400: return False
+        h, w = im.shape[:2]; k = min(1.0, 1920 / max(h, w))
+        if k < 1: im = cv2.resize(im, (int(w * k), int(h * k)), interpolation=cv2.INTER_AREA)
+        ok, buf = cv2.imencode(".jpg", im, [cv2.IMWRITE_JPEG_QUALITY, 82, cv2.IMWRITE_JPEG_OPTIMIZE, 1])
+        if not ok: return False
+        tmp = p + ".tmp"; open(tmp, "wb").write(buf.tobytes()); os.replace(tmp, p)
+        return True
+    except Exception as e:
+        print("simpan foto:", str(e)[:100], file=sys.stderr); return False
+
+
+def isi_bank(per_subjek=3, jeda=1.5):
+    """download the subjects listed in config/foto_bank.txt once (skips what is already stored). Safe to re-run."""
+    daftar = [l.strip() for l in open(os.path.join(ROOT, "config", "foto_bank.txt"), encoding="utf-8") if l.strip() and not l.startswith("#")]
+    for n, q in enumerate(daftar, 1):
+        b = _bank_muat(); ada = sum(1 for r in b.values() if r.get("q") == q)
+        pakai = set()
+        for _ in range(max(0, per_subjek - ada)):
+            k = _kunci(q, ""); idx = os.path.join(DIR, k + ".json")
+            try: hasil = json.load(open(idx)).get("hasil", [])
+            except Exception: hasil = None
+            if hasil is None:
+                hasil = []
+                for f in (_commons, _openverse):      # Commons first: generous limits, keeps Openverse for live searches
+                    try: hasil += f(q, "")
+                    except Exception as e: print(f"  {f.__name__}: {str(e)[:80]}")
+                    if len(hasil) >= 8: break
+                json.dump({"q": q, "t": int(time.time()), "hasil": hasil[:20]}, open(idx, "w"), ensure_ascii=False)
+                time.sleep(jeda)
+            got = False
+            for i, r in enumerate(hasil):
+                p = os.path.join(DIR, f"{k}_{i}.jpg")
+                if os.path.exists(p) or p in pakai: continue
+                for u in (r.get("url"), r.get("cadangan")):
+                    try:
+                        if u and _simpan_ringan(_get(u, timeout=40), p): _bank_tambah(q, p); got = True; break
+                    except Exception: pass
+                time.sleep(0.5)
+                if got: pakai.add(p); break
+            if not got: break
+        print(f"[{n}/{len(daftar)}] {q}: {sum(1 for r in _bank_muat().values() if r.get('q') == q)} foto")
+    tot = sum(os.path.getsize(os.path.join(DIR, f)) for f in os.listdir(DIR) if f.endswith(".jpg"))
+    print(f"Gudang foto: {len(_bank_muat())} foto, {tot / 1e6:.0f} MB")
 
 
 def _valid(p):
@@ -115,5 +214,7 @@ def info(path):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--bank"]:
+        isi_bank(); sys.exit(0)
     for q in sys.argv[1:] or ["giraffe"]:
         p = cari(q); print(q, "->", p, info(p) if p else "(tidak ketemu)")

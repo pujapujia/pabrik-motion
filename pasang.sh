@@ -35,10 +35,18 @@ fonts() {
   echo "   terpasang: $(ls $FD | wc -l) file font (yang gagal otomatis tidak dipakai Kartu Gaya)"
 }
 
+isi_foto() {
+  # fill the photo store in the background (own systemd unit so a bot restart does not stop it); safe to re-run
+  mkdir -p data/aset
+  systemd-run --unit=pm-fotobank --collect -p WorkingDirectory=$DIR $DIR/.venv/bin/python -m engine.foto --bank >/dev/null 2>&1 \
+    && echo "   gudang foto diisi di belakang (lihat: journalctl -u pm-fotobank -f)" || echo "   (pengisian gudang foto sudah berjalan)"
+}
+
 if [ $UPDATE = 1 ]; then
   echo "== git pull"; git_pull
   echo "== dependensi"; .venv/bin/python -m pip install -q --no-cache-dir -r requirements.txt
   echo "== aset gambar (peta, ilustrasi, bendera)"; .venv/bin/python -m engine.aset || echo "   (aset gagal diunduh; dicoba lagi saat dipakai)"
+  echo "== gudang foto asli"; isi_foto
   echo "== selesai: $(git log -1 --format='%h %s')"
   exit 0
 fi
@@ -60,6 +68,8 @@ mkdir -p models/whisper data/musik
 
 echo "== aset gambar gratis (peta Natural Earth, ilustrasi Fluent Emoji, bendera)"
 .venv/bin/python -m engine.aset || echo "   (gagal unduh sekarang; akan dicoba lagi saat pertama dipakai)"
+echo "== gudang foto asli (hewan, monumen, kendaraan, tempat; bebas copyright)"
+isi_foto
 
 echo "== pengaturan bot (.env)"
 if [ ! -f .env ]; then

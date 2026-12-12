@@ -1,0 +1,223 @@
+# Subjek yang fotonya diunduh duluan ke gudang foto (data/aset/foto). Satu subjek per baris, bahasa Inggris.
+# Tambah baris baru kapan saja; jalankan ulang: .venv/bin/python -m engine.foto --bank
+# hewan
+giraffe
+elephant
+lion
+tiger
+cheetah
+leopard
+zebra
+rhinoceros
+hippopotamus
+gorilla
+orangutan
+chimpanzee
+monkey
+kangaroo
+koala
+panda
+polar bear
+brown bear
+wolf
+fox
+deer
+moose
+camel
+horse
+cow
+goat
+sheep
+pig
+dog
+cat
+rabbit
+squirrel
+bat
+hedgehog
+sloth
+otter
+seal
+walrus
+penguin
+eagle
+owl
+parrot
+flamingo
+peacock
+hummingbird
+ostrich
+crow
+chicken
+duck
+swan
+shark
+whale
+dolphin
+octopus
+jellyfish
+sea turtle
+crab
+lobster
+clownfish
+salmon
+coral reef
+crocodile
+snake
+chameleon
+frog
+komodo dragon
+butterfly
+bee
+ant
+spider
+mosquito
+dragonfly
+# tumbuhan & alam
+tree
+forest
+rainforest
+bamboo
+palm tree
+cactus
+sunflower
+rose flower
+mushroom
+mountain
+volcano
+waterfall
+river
+lake
+ocean waves
+beach
+desert
+sand dunes
+glacier
+iceberg
+cave
+canyon
+island
+coral
+rice field
+savanna
+night sky stars
+milky way
+moon
+sun
+lightning storm
+rainbow
+snow
+aurora
+earth from space
+# bangunan, monumen, tempat
+eiffel tower
+statue of liberty
+great wall of china
+pyramids of giza
+taj mahal
+colosseum rome
+big ben london
+burj khalifa
+petronas towers
+sydney opera house
+machu picchu
+stonehenge
+leaning tower of pisa
+golden gate bridge
+mount fuji
+mount everest
+niagara falls
+grand canyon
+borobudur temple
+prambanan temple
+monas jakarta
+mount bromo
+lake toba
+raja ampat
+tanah lot bali
+mecca kaaba
+mosque
+church
+temple
+castle
+skyscraper
+city skyline
+house
+village
+bridge
+lighthouse
+windmill
+factory
+hospital
+school classroom
+library
+stadium
+airport
+train station
+market
+supermarket
+farm
+# kendaraan & teknologi
+car
+racing car
+truck
+bus
+motorcycle
+bicycle
+train
+steam locomotive
+bullet train
+airplane
+helicopter
+rocket launch
+space shuttle
+satellite
+submarine
+ship
+cargo ship
+sailboat
+canoe
+tractor
+ambulance
+fire truck
+police car
+taxi
+computer
+smartphone
+robot
+microscope
+telescope
+solar panel
+wind turbine
+power plant
+# makanan & benda
+coffee
+tea
+rice
+bread
+pizza
+burger
+fruit
+banana
+apple
+durian
+chocolate
+sugar
+salt
+water glass
+money banknotes
+coins
+gold bar
+clock
+hourglass
+book
+pencil
+light bulb
+battery
+medicine pills
+syringe
+x-ray
+human brain model
+human heart model
+human skeleton
+dna model
