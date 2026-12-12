@@ -377,7 +377,8 @@ async def _tombol(q, d, ud, ctx):
         aid = d[3:]; y = AK.yt(aid)
         if not y.has_client():
             ud["await"] = "yt_client:" + aid
-            return await edit(q, "Kirim file *client_secret.json* (Google Cloud → YouTube Data API v3 → OAuth client ID tipe *Desktop app*).", parse_mode="Markdown")
+            return await edit(q, "Kirim *Client ID* dan *Client Secret* YouTube (yang sama dengan bot lain), dipisah spasi:\n"
+                                 "`CLIENT_ID CLIENT_SECRET`\nPesan langsung dihapus. (Boleh juga kirim file client\\_secret.json.)", parse_mode="Markdown")
         url = y.auth_url(); ud["await"] = "yt_code:" + aid
         return await edit(q, f"1) Buka link ini dengan akun Google channel tujuan & izinkan:\n{url}\n\n2) Browser membuka halaman *localhost* yang gagal dimuat (normal). Salin SELURUH alamatnya lalu kirim ke sini.", parse_mode="Markdown")
     if d.startswith("yr:"):
@@ -595,6 +596,17 @@ async def _teks(update, ctx, ud, aw, txt, m):
         obj = AK.meta(aid) if key == "meta_app" else AK.threads(aid); obj.set_app(parts[0], parts[1])
         ud["await"] = ("meta_code:" if key == "meta_app" else "th_code:") + aid
         return await update.effective_chat.send_message(f"🔐 Tersimpan. 1) Buka & izinkan:\n{obj.link_login()}\n\n2) Kirim alamat lengkap halaman yang muncul setelah izin.", disable_web_page_preview=True)
+    if key == "yt_client":
+        parts = txt.split()
+        try: await m.delete()
+        except Exception: pass
+        if len(parts) < 2 or ".apps.googleusercontent.com" not in parts[0]:
+            return await update.effective_chat.send_message("Format: CLIENT_ID CLIENT_SECRET (Client ID diakhiri .apps.googleusercontent.com).")
+        y = AK.yt(aid); y.set_id_secret(parts[0], parts[1], parts[2] if len(parts) > 2 and parts[2].startswith("http") else None)
+        url = y.auth_url(); ud["await"] = "yt_code:" + aid
+        return await update.effective_chat.send_message(f"🔐 Tersimpan.\n1) Buka link ini dengan akun Google pemilik channel & izinkan semua:\n{url}\n\n"
+                                                        "2) Browser membuka halaman localhost yang gagal dimuat (itu normal). Salin SELURUH alamatnya lalu kirim ke sini.",
+                                                        disable_web_page_preview=True)
     if key in ("meta_code", "th_code", "yt_code"):
         ud.pop("await")
         try:
