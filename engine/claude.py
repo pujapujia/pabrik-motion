@@ -74,17 +74,22 @@ Elemen (field "jenis"), semua opsional selain jenis; "cue" = kata di kalimat saa
 - kerumunan {{n: 3..6, cue_berhenti: "kata"}}  → banyak orang, sebagian berhenti
 - linimasa {{items: ["..."] (≤5), cues: [...]}}
 - stempel {{text}}  → cap miring di atas visual
-Adegan boleh punya "lokasi" (latar tempat yang digambar): kamar, kafe, kantor, kelas, dapur, kota, taman, alam, pantai, ruang_tamu, buku_catatan, jalan_malam — pilih yang cocok dengan isi kalimat dan variasikan antar adegan; kosongkan untuk latar gaya video.
+JANGAN isi "lokasi": latar sinematik (cahaya, partikel, bayangan) sudah otomatis dari palet video.
 Tata letak otomatis: judul/sorot/harga di atas, maks 2 visual di tengah (tokoh + 1 visual = berdampingan), stempel di atas visual.
 
 ATURAN VISUAL (riset retensi Shorts: visual berganti tiap 2-4 detik dan HARUS menunjukkan persis yang diucapkan; visual generik malah bikin orang pergi):
 - Satu adegan per 1 kalimat (maks 2 kalimat pendek). Video 60 detik = 14-22 adegan.
+- SUSUNAN TIAP ADEGAN (gaya video explainer sinematik): `judul` = headline pendek berisi inti/angka (mis. "828 METER", "12 DETIK", "TERLALU LAMA KUAT", maks 4 kata, warna aksen untuk angka),
+  opsional 1 `sorot` = label kecil penjelas (mis. "gedung tertinggi dunia"), lalu 1 VISUAL UTAMA BESAR. Maks 3 elemen per adegan; jangan menumpuk banyak visual kecil.
+- VISUAL UTAMA hampir selalu `benda` dengan KARAKTER EMOJI yang paling pas (lebih andal daripada nama): hewan 🦈🦒🐘, pohon/tumbuhan 🌳🌴🌵🌻, bangunan 🏢🏛️🕌🏰🏠🗼,
+  kendaraan 🚗🚌✈️🚀🚢🚂🏍️🚲, makanan 🍔🍚🍕☕, tubuh 🧠❤️🫁🦷👁️, alam/cuaca ☀️🌙🌋⛰️🌊⚡🔥, benda/alat 📱💻⌚🔑💰💡📚⏳, olahraga ⚽🏀🏆, orang & emosi 😫😊😱🤔🏃🧍💪.
+  Semua niche (motivasi, keuangan, kesehatan, sejarah, hewan, teknologi, dll.) wajib begini: perasaan → wajah emoji, uang → 💰💵🪙, waktu → ⏳⏰📅, ide → 💡🧠.
 - Hampir setiap adegan wajib punya 1 visual yang nyambung langsung dengan kalimatnya: biasanya `gambar`, atau grafik/batang/angka/hitung kalau isinya data asli.
   Utamakan GAMBAR ASLI: negara/lokasi/jarak → `peta`; hewan/benda/makanan/kendaraan/bangunan/orang → `benda`; negara sebagai identitas → `bendera`; angka banyak benda → `benda` dengan jumlah; data → grafik/batang/angka; proses/skema → `gambar` (SVG).
   Contoh: "jerapah setinggi 5 meter" → benda items manusia vs jerapah; "Rusia negara terluas" → peta fokus Rusia; "gagal 26 kali" → benda 🏀 jumlah 26 coret 26.
 - Variasikan JENIS visual sepanjang video, jangan itu-itu saja: benda/hewan close-up, diagram berlabel dengan panah, penampang/bagian dalam, peta/lokasi dengan penanda,
   perbandingan ukuran (A di samping B), proses/alur, sebelum vs sesudah, kumpulan banyak benda untuk angka, linimasa, zoom ke detail.
-- `tokoh` hanya pemanis: paling banyak 1 dari 4 adegan. Jangan biarkan adegan cuma berisi tokoh + judul.
+- `tokoh` digambar sebagai wajah emoji sesuai mood/pose; pakai hanya untuk emosi/orang, paling banyak 1 dari 4 adegan.
 - ADEGAN PERTAMA (detik 0-2, sudah tampil di frame pertama): wajib visual besar yang bikin penasaran (gambar subjek yang aneh/mengejutkan,
   angka besar, atau perbandingan yang janggal) + sorot berisi pertanyaan atau angka. Jangan cuma teks judul.
 - PENUTUP LOOP: kalimat terakhir dibuat mengalir balik ke kalimat pertama (kalau video diulang, terdengar nyambung), dan gambar adegan terakhir
