@@ -85,7 +85,10 @@ ATURAN VISUAL (riset retensi Shorts: visual berganti tiap 2-4 detik dan HARUS me
   opsional 1 `sorot` = label kecil penjelas (mis. "gedung tertinggi dunia"), lalu 1 VISUAL UTAMA BESAR. Maks 3 elemen per adegan; jangan menumpuk banyak visual kecil.
 - FOTO ASLI DULU: kalau kalimat menyebut sesuatu yang NYATA dan bisa difoto (hewan, tumbuhan, tempat, bangunan/monumen, kendaraan, makanan, alam, benda nyata, peristiwa alam),
   visual utamanya `foto_asli` (sekitar separuh adegan video; 1 dari 3 foto pakai tampil penuh). `cari` dalam bahasa Inggris dan spesifik ("burj khalifa dubai", "great white shark", "steam locomotive", "rice field bali").
-  JANGAN cari foto orang tertentu/selebriti/tokoh, logo, merek, karakter film/kartun, atau screenshot. Selalu isi `emoji` cadangan.
+  Topik SEJARAH / zaman dulu (sebelum ~1950): cari lukisan, ukiran, atau foto lama domain publik, tulis jelas di `cari` ("victorian london workers engraving",
+  "18th century factory painting", "old steam train 1900 photo"). Tokoh sejarah yang wafat lebih dari 100 tahun lalu boleh (potret/lukisan lamanya).
+  JANGAN cari foto orang yang masih hidup/selebriti, logo, merek, karakter film/kartun, atau screenshot. Selalu isi `emoji` cadangan.
+  `benda.emoji` HANYA satu karakter emoji (🦒), bukan kalimat; kalau butuh gambar nyata yang spesifik, pakai `foto_asli`.
 - Selain itu (konsep, perasaan, angka/hitungan, perbandingan ukuran, uang, waktu), VISUAL UTAMA pakai `benda` dengan KARAKTER EMOJI yang paling pas (lebih andal daripada nama): hewan 🦈🦒🐘, pohon/tumbuhan 🌳🌴🌵🌻, bangunan 🏢🏛️🕌🏰🏠🗼,
   kendaraan 🚗🚌✈️🚀🚢🚂🏍️🚲, makanan 🍔🍚🍕☕, tubuh 🧠❤️🫁🦷👁️, alam/cuaca ☀️🌙🌋⛰️🌊⚡🔥, benda/alat 📱💻⌚🔑💰💡📚⏳, olahraga ⚽🏀🏆, orang & emosi 😫😊😱🤔🏃🧍💪.
   Semua niche (motivasi, keuangan, kesehatan, sejarah, hewan, teknologi, dll.) wajib begini: perasaan → wajah emoji, uang → 💰💵🪙, waktu → ⏳⏰📅, ide → 💡🧠.
@@ -246,7 +249,7 @@ def periksa(plan, niche=None, durasi=60, fixed_n=None, pemeran=None):
     if ad and not pemeran:
         if len(ad) < max(5, int(len(lines) * 0.6)): err.append(f"adegan terlalu sedikit ({len(ad)} untuk {len(lines)} kalimat); buat satu adegan per kalimat")
         vis = sum(1 for a in ad if any(e.get("jenis") in VIS for e in a.get("elemen", [])))
-        if vis < len(ad) * 0.7: err.append(f"hanya {vis} dari {len(ad)} adegan punya visual isi; tambahkan visual yang sesuai kalimatnya (peta/benda/bendera/grafik, atau gambar SVG untuk diagram)")
+        if vis < len(ad) * 0.85: err.append(f"hanya {vis} dari {len(ad)} adegan punya visual isi (wajib hampir semua); tambahkan visual yang sesuai kalimatnya (peta/benda/bendera/grafik, atau gambar SVG untuk diagram)")
     rusak = []
     for i, a in enumerate(ad):
         for e in a.get("elemen", []):
