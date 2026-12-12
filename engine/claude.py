@@ -50,6 +50,8 @@ ELEMEN_DOC = f"""
 Elemen (field "jenis"), semua opsional selain jenis; "cue" = kata di kalimat saat elemen muncul:
 - peta {{fokus: ["nama negara", ...], wilayah: "dunia|asia_tenggara|asia|asia_timur|asia_selatan|eropa|afrika|timur_tengah|amerika_utara|amerika_selatan|oseania|pasifik", sorot: [{{negara, warna: aksen|aksen2|merah|hijau|biru|kuning}}], label: [{{negara, teks}} atau {{lat, lon, teks}}], pin: [{{lat, lon, teks}}], rute: [[[lat,lon],[lat,lon],...]], zoom_dari: "dunia" atau null}}
     → PETA ASLI (bentuk negara sungguhan). Otomatis zoom dari dunia ke fokus, negara di `sorot` diwarnai. WAJIB untuk semua kalimat soal negara, benua, kota, lokasi, jarak, rute, perbatasan. Nama negara boleh bahasa Indonesia/Inggris.
+- foto_asli {{cari: "giraffe savanna" (BAHASA INGGRIS, 2-4 kata spesifik), tampil: kartu|penuh, label: "maks 4 kata (opsional)", emoji: "🦒" (WAJIB, cadangan kalau foto tidak ketemu)}}
+    → FOTO ASLI bebas copyright (domain publik/CC0, dicari & diunduh otomatis). kartu = foto berbingkai di tengah; penuh = foto memenuhi layar di belakang judul (dramatis).
 - benda {{emoji: "🦒" atau nama Inggris "giraffe", jumlah: 1-120, coret: N, label, gerak: napas|goyang|melayang|putar|diam, masuk: muncul|kiri|kanan}}
     → ILUSTRASI ASLI flat berwarna (hewan, makanan, kendaraan, bangunan, alat, orang, olahraga, alam, benda apa pun yang ada emojinya). jumlah>1 = grid berisi N buah (pas untuk "26 kali", "100 orang"), coret = N terakhir dicoret silang merah.
     Perbandingan ukuran: {{jenis:"benda", items: [{{emoji:"🧍", label:"1,7 m", skala:1.7}}, {{emoji:"🦒", label:"5,5 m", skala:5.5}}]}} → digambar sesuai skala asli.
@@ -81,7 +83,10 @@ ATURAN VISUAL (riset retensi Shorts: visual berganti tiap 2-4 detik dan HARUS me
 - Satu adegan per 1 kalimat (maks 2 kalimat pendek). Video 60 detik = 14-22 adegan.
 - SUSUNAN TIAP ADEGAN (gaya video explainer sinematik): `judul` = headline pendek berisi inti/angka (mis. "828 METER", "12 DETIK", "TERLALU LAMA KUAT", maks 4 kata, warna aksen untuk angka),
   opsional 1 `sorot` = label kecil penjelas (mis. "gedung tertinggi dunia"), lalu 1 VISUAL UTAMA BESAR. Maks 3 elemen per adegan; jangan menumpuk banyak visual kecil.
-- VISUAL UTAMA hampir selalu `benda` dengan KARAKTER EMOJI yang paling pas (lebih andal daripada nama): hewan 🦈🦒🐘, pohon/tumbuhan 🌳🌴🌵🌻, bangunan 🏢🏛️🕌🏰🏠🗼,
+- FOTO ASLI DULU: kalau kalimat menyebut sesuatu yang NYATA dan bisa difoto (hewan, tumbuhan, tempat, bangunan/monumen, kendaraan, makanan, alam, benda nyata, peristiwa alam),
+  visual utamanya `foto_asli` (sekitar separuh adegan video; 1 dari 3 foto pakai tampil penuh). `cari` dalam bahasa Inggris dan spesifik ("burj khalifa dubai", "great white shark", "steam locomotive", "rice field bali").
+  JANGAN cari foto orang tertentu/selebriti/tokoh, logo, merek, karakter film/kartun, atau screenshot. Selalu isi `emoji` cadangan.
+- Selain itu (konsep, perasaan, angka/hitungan, perbandingan ukuran, uang, waktu), VISUAL UTAMA pakai `benda` dengan KARAKTER EMOJI yang paling pas (lebih andal daripada nama): hewan 🦈🦒🐘, pohon/tumbuhan 🌳🌴🌵🌻, bangunan 🏢🏛️🕌🏰🏠🗼,
   kendaraan 🚗🚌✈️🚀🚢🚂🏍️🚲, makanan 🍔🍚🍕☕, tubuh 🧠❤️🫁🦷👁️, alam/cuaca ☀️🌙🌋⛰️🌊⚡🔥, benda/alat 📱💻⌚🔑💰💡📚⏳, olahraga ⚽🏀🏆, orang & emosi 😫😊😱🤔🏃🧍💪.
   Semua niche (motivasi, keuangan, kesehatan, sejarah, hewan, teknologi, dll.) wajib begini: perasaan → wajah emoji, uang → 💰💵🪙, waktu → ⏳⏰📅, ide → 💡🧠.
 - Hampir setiap adegan wajib punya 1 visual yang nyambung langsung dengan kalimatnya: biasanya `gambar`, atau grafik/batang/angka/hitung kalau isinya data asli.
@@ -235,7 +240,7 @@ def periksa(plan, niche=None, durasi=60, fixed_n=None, pemeran=None):
         if d <= last and a is not ad[0]: err.append("dari_baris harus naik"); break
         if d >= len(lines): err.append("dari_baris melebihi jumlah lines"); break
         last = d
-    VIS = ("gambar", "peta", "benda", "bendera", "grafik", "batang", "foto", "hitung", "angka", "versus", "linimasa")
+    VIS = ("gambar", "foto_asli", "peta", "benda", "bendera", "grafik", "batang", "foto", "hitung", "angka", "versus", "linimasa")
     if ad and not pemeran and not any(e.get("jenis") in VIS for e in ad[0].get("elemen", [])):
         err.append("adegan pertama wajib punya visual besar pemancing penasaran (gambar/angka), bukan cuma judul")
     if ad and not pemeran:
@@ -271,6 +276,9 @@ def rapikan(plan):
             j = e.get("jenis")
             if j not in JENIS: continue
             if j == "ikon" and e.get("nama") not in IKON: e["nama"] = "bintang"
+            if j == "foto_asli":
+                e.pop("_path", None)
+                if not str(e.get("cari") or "").strip(): e["jenis"] = "benda"; e["emoji"] = e.get("emoji") or "❓"
             if j == "tokoh":
                 if e.get("pose") not in POSES: e["pose"] = "idle"
                 if e.get("mood") not in MOODS: e["mood"] = "neutral"
