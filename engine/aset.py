@@ -1,6 +1,6 @@
 """Real drawing assets, downloaded once on the VPS (not stored in the repo):
 - World map: Natural Earth admin-0 countries, 1:110m and 1:50m (public domain).
-- Flat illustrations: Microsoft Fluent Emoji "Flat" SVGs (MIT licence), ~1,300 animals, objects, food, places, tools...
+- Illustrations: Microsoft Fluent Emoji "Color" (shaded) and "Flat" SVGs (MIT licence), ~1,300 animals, objects, food, places, tools...
 - Country flags: lipis/flag-icons (MIT licence), fetched per country on first use.
 Run `python -m engine.aset` to download (pasang.sh does this); the code also downloads lazily on first use."""
 import glob, json, os, pickle, re, subprocess, sys, threading, urllib.request
@@ -30,15 +30,23 @@ def siapkan_peta():
         if not os.path.exists(p): print(f"unduh peta {skala}…"); _unduh(NE.format(skala), p)
 
 
+SPARSE = ["/assets/*/Color/*.svg", "/assets/*/Default/Color/*.svg", "/assets/*/Flat/*.svg", "/assets/*/Default/Flat/*.svg", "/assets/*/metadata.json", "/LICENSE"]
+VERSI_INDEKS = 2   # 2 = prefers the shaded "Color" style
+
+
 def siapkan_emoji():
     d = os.path.join(DIR, "fluentui-emoji")
     if not os.path.isdir(os.path.join(d, "assets")):
-        print("unduh ilustrasi Fluent Emoji (flat)…")
+        print("unduh ilustrasi Fluent Emoji…")
         subprocess.run(["git", "clone", "-q", "--filter=blob:none", "--sparse", "--depth", "1", FLUENT, d], check=True)
-        subprocess.run(["git", "-C", d, "sparse-checkout", "set", "--no-cone", "/assets/*/Flat/*.svg", "/assets/*/Default/Flat/*.svg",
-                        "/assets/*/metadata.json", "/LICENSE"], check=True)
+        subprocess.run(["git", "-C", d, "sparse-checkout", "set", "--no-cone"] + SPARSE, check=True)
+    elif not glob.glob(os.path.join(d, "assets", "Giraffe", "Color", "*.svg")):   # older install had Flat only
+        print("tambah ilustrasi gaya Color…")
+        subprocess.run(["git", "-C", d, "sparse-checkout", "set", "--no-cone"] + SPARSE, check=True)
     idx = os.path.join(d, "indeks.json")
-    if not os.path.exists(idx): _buat_indeks(d, idx)
+    try: ok = json.load(open(idx, encoding="utf-8")).get("versi") == VERSI_INDEKS
+    except Exception: ok = False
+    if not ok: _buat_indeks(d, idx)
 
 
 def _norm(s): return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
@@ -47,7 +55,7 @@ def _norm(s): return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
 def _buat_indeks(d, out):
     nama, glyph, kata = {}, {}, {}
     for folder in sorted(os.listdir(os.path.join(d, "assets"))):
-        fs = glob.glob(os.path.join(d, "assets", folder, "Flat", "*.svg")) or glob.glob(os.path.join(d, "assets", folder, "Default", "Flat", "*.svg"))
+        fs = [f for st in ("Color", "Flat") for f in glob.glob(os.path.join(d, "assets", folder, st, "*.svg")) + glob.glob(os.path.join(d, "assets", folder, "Default", st, "*.svg"))]
         if not fs: continue
         rel = os.path.relpath(fs[0], d)
         try: m = json.load(open(os.path.join(d, "assets", folder, "metadata.json"), encoding="utf-8"))
@@ -57,7 +65,7 @@ def _buat_indeks(d, out):
         if m.get("glyph"): glyph[m["glyph"].replace("️", "")] = rel
         if m.get("unicode"): glyph.setdefault(m["unicode"].split()[0].lower(), rel)
         for k in m.get("keywords", []): kata.setdefault(_norm(k), rel)
-    json.dump({"nama": nama, "glyph": glyph, "kata": kata}, open(out, "w"), ensure_ascii=False)
+    json.dump({"versi": VERSI_INDEKS, "nama": nama, "glyph": glyph, "kata": kata}, open(out, "w"), ensure_ascii=False)
 
 
 def siapkan():

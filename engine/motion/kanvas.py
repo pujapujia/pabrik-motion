@@ -7,6 +7,7 @@ W, H, FPS = 1080, 1920, 30
 # platform UI safe area (TikTok / Reels / Shorts): keep important things inside
 SAFE_TOP, SAFE_BOTTOM, SAFE_RIGHT = 190, H - 400, W - 150
 CAP_Y = 1430  # caption baseline
+SINEMA = True  # cinematic look for every video (lit atmosphere, big shaded illustrations, clean captions)
 
 
 def hexrgb(h):
@@ -30,6 +31,8 @@ class Gaya:
         self.k = kartu
         p = G.get("palet", kartu["palet"]); f = G.get("font", kartu["font"])
         self.bg, self.ink, self.acc, self.acc2, self.dim, self.panel = (hexrgb(p[x]) for x in ("bg", "ink", "acc", "acc2", "dim", "panel"))
+        self.bg2 = hexrgb(p.get("bg2") or p["panel"]); self.atmos = p.get("atmos", "studio")
+        self.sinema = SINEMA
         self.dark = lum(self.bg) < 0.45
         # accent must read on the background; fall back to ink if contrast is poor
         if abs(lum(self.acc) - lum(self.bg)) < 0.18: self.acc = self.ink
@@ -137,8 +140,9 @@ def teks(c, g, s, x, y, size, col, fam=None, anchor="c", bold=True, alpha=1.0, s
     xb, yb, w, h, xa, ya = c.text_extents(s)
     ox = {"c": -(w / 2 + xb), "l": -xb, "r": -(w + xb)}[anchor]
     c.save(); c.translate(x, y); c.rotate(rot); c.scale(scale, scale)
-    if shadow:
-        c.move_to(ox + 5, 6); c.set_source_rgba(0, 0, 0, 0.35 * alpha); c.show_text(s)
+    if shadow or getattr(g, "sinema", False):
+        k = max(2, size * 0.045)
+        c.move_to(ox + k * 0.4, k * 1.4); c.set_source_rgba(0, 0, 0, 0.35 * alpha); c.show_text(s)
     if g.ilu == "neon" and col != g.dim:
         c.move_to(ox, 0); c.text_path(s); c.set_source_rgba(*col, 0.25 * alpha); c.set_line_width(14); c.stroke()
     c.move_to(ox, 0); c.set_source_rgba(*col, alpha); c.show_text(s)

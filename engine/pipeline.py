@@ -31,6 +31,12 @@ def _timing(job, lines, spoken, wav):
 
 
 def _render_dan_gabung(job, plan, words, wav, kartu, progress, cancel, musik=None, sfx=True):
+    try:
+        from bot import bersih
+        lepas, sisa = bersih.bersihkan()
+        if lepas > 0.05: _p(progress, f"🧹 Video lama dibersihkan: {lepas:.1f} GB dilepas")
+        if sisa < 2: _p(progress, f"⚠️ Disk VPS tinggal {sisa:.1f} GB")
+    except Exception as e: print("bersih:", e)
     dur = S.durasi(wav)
     json.dump(plan, open(os.path.join(job, "plan.json"), "w"), ensure_ascii=False, indent=1)
     json.dump({"words": words, "durasi": dur}, open(os.path.join(job, "waktu.json"), "w"))
