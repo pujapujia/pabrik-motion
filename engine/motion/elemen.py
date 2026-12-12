@@ -590,6 +590,65 @@ def bendera(c, g, el, t, box):
     if lab: masuk_teks(c, g, g.T(lab), cx, cy + h / 2 - 30, 60, g.ink, t, el["t0"] + 0.3, fam=g.fbody, maxw=w)
 
 
+_foto_asli_cache = {}
+
+
+def _foto_cover(path, w, h):
+    """photo resized + centre-cropped to exactly w x h, as a cairo surface (cached)"""
+    key = (path, int(w), int(h))
+    if key not in _foto_asli_cache:
+        sfc = None
+        try:
+            import numpy as np, cv2
+            im = cv2.imread(path, cv2.IMREAD_COLOR)
+            ih, iw = im.shape[:2]; k = max(w / iw, h / ih)
+            im = cv2.resize(im, (max(int(w), int(iw * k + 0.5)), max(int(h), int(ih * k + 0.5))), interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC)
+            y0 = (im.shape[0] - int(h)) // 2; x0 = (im.shape[1] - int(w)) // 2; im = im[y0:y0 + int(h), x0:x0 + int(w)]
+            sfc = cairo.ImageSurface(cairo.FORMAT_RGB24, int(w), int(h))
+            arr = np.ndarray((int(h), sfc.get_stride() // 4, 4), np.uint8, sfc.get_data())
+            arr[:, :int(w), :3] = im; arr[:, :, 3] = 255; sfc.mark_dirty()
+        except Exception as e:
+            print("foto asli gagal:", path, str(e)[:120], file=sys.stderr)
+        _foto_asli_cache[key] = sfc
+    return _foto_asli_cache[key]
+
+
+def foto_asli(c, g, el, t, box):
+    """real free-to-use photo: 'kartu' = rounded photo card with shadow; 'penuh' = full-screen photo behind the text"""
+    cx, cy, w, h = box
+    p = prog_masuk(g, t, el["t0"])
+    if p <= 0 or not el.get("_path"): return
+    u = t - el["t0"]; a = min(1.0, p * 2.2); zoom = 1.0 + 0.08 * clamp(u / 6)
+    if el.get("tampil") == "penuh":
+        sfc = _foto_cover(el["_path"], W, H)
+        if sfc is None: return
+        c.save(); c.translate(W / 2, H * 0.45); c.scale(zoom, zoom); c.translate(-W / 2, -H * 0.45)
+        c.set_source_surface(sfc, 0, 0); c.paint_with_alpha(a); c.restore()
+        for y0, y1, a0, a1 in ((0, H * 0.4, 0.62, 0.0), (H * 0.55, H, 0.0, 0.82)):   # darken top and bottom so titles and subtitles read
+            gr = cairo.LinearGradient(0, y0, 0, y1)
+            gr.add_color_stop_rgba(0, *mix(g.bg, (0, 0, 0), 0.6), a0 * a); gr.add_color_stop_rgba(1, *mix(g.bg, (0, 0, 0), 0.6), a1 * a)
+            c.rectangle(0, y0, W, y1 - y0); c.set_source(gr); c.fill()
+        return
+    lab = el.get("label"); bw = min(W - 80, w * 1.2); bh = (h - (110 if lab else 0)) * 0.98
+    sfc = _foto_cover(el["_path"], bw, bh)
+    if sfc is None: return
+    k = 0.85 + 0.15 * g.masuk(p); rot = -0.04 * (1 - g.masuk(p)); yc = cy - (55 if lab else 0)
+    c.save(); c.translate(cx, yc); c.rotate(rot); c.scale(k, k)
+    for i in range(6):   # soft shadow
+        rrect(c, -bw / 2 - 6 + i * 2, -bh / 2 + 18 + i * 3, bw + 12 - i * 4, bh, 40); c.set_source_rgba(0, 0, 0, 0.07 * a); c.fill()
+    rrect(c, -bw / 2 - 6, -bh / 2 - 6, bw + 12, bh + 12, 40); c.set_source_rgba(1, 1, 1, 0.92 * a); c.fill()
+    rrect(c, -bw / 2, -bh / 2, bw, bh, 34); c.clip()
+    c.scale(zoom, zoom); c.set_source_surface(sfc, -bw / 2, -bh / 2); c.paint_with_alpha(a)
+    c.restore()
+    if lab:
+        q = prog_masuk(g, t, el["t0"] + 0.3)
+        if q > 0:
+            s = g.T(lab); font(c, g.fbody, 54); tw = min(lebar(c, s), w - 80)
+            ly = yc + bh / 2 * k + 70
+            rrect(c, cx - tw / 2 - 30, ly - 50, tw + 60, 74, 37); c.set_source_rgba(0.97, 0.97, 0.96, min(1, q * 2)); c.fill()
+            teks(c, g, s, cx, ly, 54, mix(g.acc, (0, 0, 0), 0.55), fam=g.fbody, alpha=min(1, q * 2), maxw=w - 80)
+
+
 def peta(c, g, el, t, box):
     from . import peta as PT
     try: PT.gambar(c, g, el, t, box)
@@ -599,5 +658,5 @@ def peta(c, g, el, t, box):
 DRAW = {"judul": judul, "sorot": sorot, "harga": harga, "angka": angka, "hitung": hitung, "tokoh": tokoh, "ikon": ikon, "grafik": grafik,
         "batang": batang, "daftar": daftar, "versus": versus, "kutipan": kutipan, "foto": foto, "progres": progres,
         "kerumunan": kerumunan, "linimasa": linimasa, "stempel": stempel, "gambar": gambar,
-        "benda": benda, "bendera": bendera, "peta": peta}
+        "benda": benda, "bendera": bendera, "peta": peta, "foto_asli": foto_asli}
 JENIS = list(DRAW)
