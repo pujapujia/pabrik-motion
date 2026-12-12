@@ -38,6 +38,29 @@ def owner(fn):
 def esc(s): return str(s).replace("_", "\\_").replace("*", "\\*").replace("`", "\\`").replace("[", "\\[")
 
 
+# Telegram menolak pesan Markdown yang formatnya "rusak" (mis. ada _ atau * dari judul/deskripsi buatan AI).
+# Penangkal global: kalau ditolak karena format, kirim ulang pesan yang sama sebagai teks biasa.
+def _pasang_penangkal_format():
+    from telegram.error import BadRequest
+    from telegram.ext import ExtBot
+    asli = ExtBot._send_message
+    if getattr(asli, "_aman", False): return
+
+    async def aman(self, endpoint, data, *args, **kw):
+        try:
+            return await asli(self, endpoint, data, *args, **kw)
+        except BadRequest as e:
+            if "parse entities" not in str(e).lower() and "can't find end" not in str(e).lower(): raise
+            log.warning("format Markdown ditolak Telegram, kirim ulang sebagai teks biasa: %s", e)
+            kw["parse_mode"] = None; data.pop("parse_mode", None)
+            return await asli(self, endpoint, data, *args, **kw)
+    aman._aman = True
+    ExtBot._send_message = aman
+
+
+_pasang_penangkal_format()
+
+
 def mask(k): return k[:4] + "…" + k[-4:] if len(k) > 10 else "…"
 def nm(a): return a.get("nama") or a["id"]
 
@@ -114,6 +137,41 @@ def kb_keys(prov):
         rows.append([B(f"{stat} {mask(k)}", callback_data="noop"), B("🗑️", callback_data=f"kd:{prov}:{i}")])
     rows += [[B("➕ Tambah key", callback_data=f"ka:{prov}"), B("♻️ Aktifkan ulang", callback_data=f"kr:{prov}")], [B("⬅️ Pengaturan", callback_data="set")]]
     return KB(rows)
+
+
+# ================================================================ /kirim <id> — kirim ulang video yang sudah jadi
+@owner
+async def kirim_ulang(update: Update, ctx):
+    args = ctx.args or []
+    if not args:
+        siap = []
+        for jid in sorted(os.listdir(JOBS), reverse=True)[:40]:
+            j = baca_job(jid)
+            if j and j.get("video") and os.path.exists(j["video"]): siap.append(jid)
+        teks = "Video yang masih ada di VPS:\n" + "\n".join(f"/kirim {x}" for x in siap[:15]) if siap else "Belum ada video yang tersimpan."
+        return await update.message.reply_text(teks)
+    jid = os.path.basename(args[0]); j = baca_job(jid)
+    if not j: return await update.message.reply_text("ID tidak ditemukan.")
+    d = os.path.join(JOBS, jid)
+    tg = j.get("telegram") or os.path.join(d, "video_tg.mp4")
+    vid = tg if os.path.exists(tg) else j.get("video")
+    if not vid or not os.path.exists(vid):
+        cands = [os.path.join(d, f) for f in os.listdir(d) if f.endswith(".mp4")] if os.path.isdir(d) else []
+        vid = min(cands, key=os.path.getsize) if cands else None
+    if not vid: return await update.message.reply_text("File videonya sudah tidak ada di VPS.")
+    if not j.get("video"):
+        j["video"] = max([os.path.join(d, f) for f in os.listdir(d) if f.endswith(".mp4")], key=os.path.getsize)
+    if j.get("status") == "gagal": j["status"] = "siap"
+    if j.get("upload_at") and j["upload_at"] < time.time(): j["auto_dicoba"] = True   # jadwal sudah lewat: jangan upload diam-diam
+    tulis_job(j)
+    meta = j.get("meta") or {}
+    plats, rm = [], None
+    if j.get("akun"):
+        a = AK.baca(j["akun"])
+        if a: plats = UP.aktif(a); rm = kb_hasil(jid, {}, plats)
+    cap = f"🎬 {meta.get('yt_judul') or j.get('judul') or jid}\n\n{(meta.get('yt_deskripsi') or meta.get('ig_caption') or '')[:700]}"
+    with open(vid, "rb") as fh:
+        await update.message.reply_video(fh, caption=cap[:1000], supports_streaming=True, reply_markup=rm, read_timeout=600, write_timeout=600)
 
 
 # ================================================================ /start
@@ -678,11 +736,17 @@ async def worker(app):
             else:
                 res = await asyncio.to_thread(P.iklan, d, store, job["fotos"], job.get("info", ""), job.get("audio"), job.get("narator"),
                                               store.get().get("potong_bg", True), 35, progress, lambda: CUR["cancel"])
-            job.update(status="siap", video=res["video"], meta=res["meta"], judul=res["plan"].get("judul"), sumber=res["plan"].get("sumber"))
+            job.update(status="siap", video=res["video"], meta=res["meta"], judul=res["plan"].get("judul"), sumber=res["plan"].get("sumber"),
+                       telegram=res.get("telegram"), durasi=res.get("durasi"))
             tulis_job(job)
-            await kirim_hasil(app, job, res)
             try: await msg.delete()
             except Exception: pass
+            try:
+                await kirim_hasil(app, job, res)
+            except Exception as e:   # video sudah jadi — jangan ditandai gagal
+                log.error(traceback.format_exc())
+                await app.bot.send_message(chat, f"✅ Video {jid} sudah jadi, tapi gagal dikirim ({str(e)[:300]}).\nKirim ulang dengan: /kirim {jid}")
+            continue
         except Exception as e:
             log.error(traceback.format_exc()); job["status"] = "gagal"; tulis_job(job)
             await app.bot.send_message(chat, f"❌ {jid} gagal:\n{str(e)[:1500]}")
@@ -693,7 +757,7 @@ async def worker(app):
 async def kirim_hasil(app, job, res):
     chat = job["chat"]; meta = res["meta"]
     if job["jenis"] == "iklan":
-        cap = f"🛒 *Iklan siap* ({res['durasi']:.0f} dtk)\nUpload manual ke TikTok, beri label *konten AI*.\n\nCaption usulan:\n{(meta.get('ig_caption') or '')[:600]}"
+        cap = f"🛒 *Iklan siap* ({res['durasi']:.0f} dtk)\nUpload manual ke TikTok, beri label *konten AI*.\n\nCaption usulan:\n{esc((meta.get('ig_caption') or '')[:600])}"
         with open(res["telegram"], "rb") as fh:
             await app.bot.send_video(chat, fh, caption=cap[:1000], parse_mode="Markdown", supports_streaming=True, read_timeout=600, write_timeout=600)
         with open(res["telegram"], "rb") as fh:
@@ -703,7 +767,7 @@ async def kirim_hasil(app, job, res):
     when = ""
     if job.get("upload_at"):
         when = "\n⏰ Upload otomatis " + dt.datetime.fromtimestamp(job["upload_at"], TZ).strftime("%d/%m %H:%M")
-    cap = f"🎬 *{meta.get('yt_judul', '')}*\n👤 {nm(a)} · {res['durasi']:.0f} dtk{when}\n\n{(meta.get('yt_deskripsi') or '')[:500]}"
+    cap = f"🎬 *{esc(meta.get('yt_judul', ''))}*\n👤 {esc(nm(a))} · {res['durasi']:.0f} dtk{when}\n\n{esc((meta.get('yt_deskripsi') or '')[:500])}"
     with open(res["telegram"], "rb") as fh:
         await app.bot.send_video(chat, fh, caption=cap[:1000], parse_mode="Markdown", supports_streaming=True,
                                  reply_markup=kb_hasil(job["id"], {}, plats), read_timeout=600, write_timeout=600)
@@ -784,6 +848,7 @@ def main():
         u = os.environ["TELEGRAM_API_URL"].rstrip("/"); b = b.base_url(u + "/bot").base_file_url(u + "/file/bot").local_mode(True)
     app = b.build()
     app.add_handler(CommandHandler(["start", "menu"], start))
+    app.add_handler(CommandHandler("kirim", kirim_ulang))
     app.add_handler(CallbackQueryHandler(tombol))
     app.add_handler(MessageHandler(filters.VOICE | filters.AUDIO | filters.VIDEO | filters.VIDEO_NOTE | filters.Document.ALL | filters.PHOTO, file_masuk))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, teks_masuk))
