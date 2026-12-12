@@ -5,3 +5,8 @@ models/
 __pycache__/
 *.pyc
 .tmp/
+remotion/node_modules
+remotion/.bundle/
+remotion/public/*
+!remotion/public/.gitkeep
+remotion/.siap

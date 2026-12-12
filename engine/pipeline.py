@@ -57,6 +57,9 @@ def konten(job, akun, store, mode="otomatis", teks=None, audio=None, progress=No
     from bot import akun as AK
     niche = AK.niche_akun(akun)
     if not niche: raise RuntimeError("Akun ini belum punya niche. Kunci niche dulu di menu akun.")
+    if akun.get("gaya_video") == "arsip" and akun.get("format") != "sketsa":
+        from .arsip import jalan as ARSIP
+        return ARSIP.konten(job, akun, store, mode, teks, audio, progress, cancel)
     riw = akun.get("riwayat", {}); durasi = int(akun.get("durasi", 45))
     from bot import komentar as KOM
     try: koms = KOM.kumpulkan(akun)

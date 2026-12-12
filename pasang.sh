@@ -42,11 +42,45 @@ isi_foto() {
     && echo "   gudang foto diisi di belakang (lihat: journalctl -u pm-fotobank -f)" || echo "   (pengisian gudang foto sudah berjalan)"
 }
 
+mesin_arsip() {
+  # gaya "Arsip Sinematik": Node.js 20+, pustaka Chrome, Remotion (+ Chrome headless), font & efek suara
+  set +e
+  echo "== mesin Arsip Sinematik"
+  MAJ=$(node -v 2>/dev/null | sed 's/v\([0-9]*\).*/\1/')
+  if [ -z "$MAJ" ] || [ "$MAJ" -lt 20 ]; then
+    echo "   pasang Node.js 22"
+    curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null 2>&1
+    apt-get install -y -qq nodejs >/dev/null
+  fi
+  apt-get install -y -qq libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 \
+    libxrandr2 libgbm1 libpango-1.0-0 libcairo2 >/dev/null 2>&1
+  apt-get install -y -qq libasound2t64 >/dev/null 2>&1 || apt-get install -y -qq libasound2 >/dev/null 2>&1
+  if ! swapon --show | grep -q .; then
+    echo "   swap 4 GB (Chrome butuh memori)"
+    fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile \
+      && (grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab)
+  fi
+  .venv/bin/python -m pip install -q --no-cache-dir "rembg>=2.0.60" "onnxruntime>=1.18"
+  cd "$DIR/remotion" && npm install --no-audit --no-fund --loglevel=error && npx remotion browser ensure >/dev/null
+  OK=$?
+  cd "$DIR" && .venv/bin/python -m engine.arsip.siapkan >/dev/null
+  if [ $OK = 0 ] && [ -d remotion/node_modules/@remotion ]; then date > remotion/.siap; echo "   Arsip Sinematik siap"; else rm -f remotion/.siap; echo "   (mesin Arsip gagal, dicoba lagi nanti)"; fi
+  set -e
+}
+
+arsip_latar() {
+  systemd-run --unit=pm-arsip --collect -p WorkingDirectory=$DIR bash $DIR/pasang.sh --arsip >/dev/null 2>&1 \
+    && echo "   mesin Arsip Sinematik dipasang di belakang ±5 menit (lihat: journalctl -u pm-arsip -f)" || echo "   (pemasangan mesin Arsip sudah berjalan)"
+}
+
+if [ "$1" = "--arsip" ]; then mesin_arsip; exit 0; fi
+
 if [ $UPDATE = 1 ]; then
   echo "== git pull"; git_pull
   echo "== dependensi"; .venv/bin/python -m pip install -q --no-cache-dir -r requirements.txt
   echo "== aset gambar (peta, ilustrasi, bendera)"; .venv/bin/python -m engine.aset || echo "   (aset gagal diunduh; dicoba lagi saat dipakai)"
   echo "== gudang foto asli"; isi_foto
+  echo "== mesin Arsip Sinematik"; arsip_latar
   echo "== selesai: $(git log -1 --format='%h %s')"
   exit 0
 fi
@@ -70,6 +104,7 @@ echo "== aset gambar gratis (peta Natural Earth, ilustrasi Fluent Emoji, bendera
 .venv/bin/python -m engine.aset || echo "   (gagal unduh sekarang; akan dicoba lagi saat pertama dipakai)"
 echo "== gudang foto asli (hewan, monumen, kendaraan, tempat; bebas copyright)"
 isi_foto
+mesin_arsip
 
 echo "== pengaturan bot (.env)"
 if [ ! -f .env ]; then
